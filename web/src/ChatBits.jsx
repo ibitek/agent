@@ -4,9 +4,10 @@ import { ArrowUp, Check, Code2, Copy, LoaderCircle, Pause } from 'lucide-react'
 export function UsageLine({records=[],compute}){
   const model=records.reduce((total,record)=>total+serviceCost(record),0)
   const workspace=Number(compute?.service_estimated_cost_usd||0)
+  const modelLabel=records.some(record=>record?.scope==='model_and_tools')?'Model & tools':'Model'
   const pending=records.some(record=>Number(record?.service_reserved_usd||record?.unresolved_reservation_usd||0)>0)
   const money=amount=>`$${amount.toFixed(5)}`
-  return <small className="message-cost run-usage"><strong>{money(model+workspace)}</strong> estimated · Model {money(model)}{compute&&` · Workspace ${money(workspace)}`}{pending&&' · Usage pending'}</small>
+  return <small className="message-cost run-usage"><strong>{money(model+workspace)}</strong> estimated · {modelLabel} {money(model)}{compute&&` · Workspace ${money(workspace)}`}{pending&&' · Usage pending'}</small>
 }
 export function WorkCard({task,taskId,onOpen,onResume,onPause,routingCost}){
   const [pausing,setPausing]=useState(false),[pauseError,setPauseError]=useState('')

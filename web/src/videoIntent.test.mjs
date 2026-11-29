@@ -11,6 +11,7 @@ test('only direct video requests open the storyboard', () => {
   assert.equal(requestsVideoRender('Create a video editor.'), false)
   assert.equal(requestsVideoRender('Zrób animację otwierania menu.'), false)
   assert.equal(requestsVideoRender('Create an animation for the sidebar.'), false)
+  assert.equal(requestsVideoRender('Create a video about a sidebar animation.'), true)
   assert.equal(requestsVideoRender('Create an animation of a whale swimming.'), true)
   assert.equal(requestsVideoRender('Wygeneruj film. Nie generuj go jeszcze.'), false)
 })
