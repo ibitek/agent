@@ -428,6 +428,68 @@ def test_auto_routes_project_edit_to_codex_without_routing_inference(client, mon
     assert not calls
 
 
+def test_ui_animation_routes_to_web_editor_without_routing_inference(client, monkeypatch):
+    from synvio.cloud.followups import prompt_for
+
+    login(client)
+    calls = assistant_engine(monkeypatch, [])
+    response = client.post("/api/assistant", json={
+        "request_id": "7e" * 16, "message": "Animuj otwieranie i zamykanie panelu bocznego.",
+        "model_id": "auto",
+    })
+    assert response.status_code == 200, response.text
+    task = cloud.get_store().get(response.json()["task"]["id"])
+    assert task["runtime"] in {"web", "app"}
+    assert "prefers-reduced-motion" in prompt_for(task)
+    assert not calls
+
+
+def test_explicit_web_search_displays_sources_and_reserves_usage(client, monkeypatch):
+    from types import SimpleNamespace as Record
+    from synvio.cloud import web_research
+
+    login(client)
+    calls = []
+
+    def create(**payload):
+        calls.append(payload)
+        assert cloud.get_store().get_json("chat-cost", "7f" * 16)["calls"][0]["state"] == "reserved"
+        return Record(
+            id="test-search", output_text="Use opacity and transform.",
+            usage=Record(input_tokens=8200, output_tokens=40),
+            output=[
+                Record(type="web_search_call"),
+                Record(type="message", content=[Record(annotations=[
+                    Record(type="url_citation", title="Motion docs", url="https://motion.dev/docs/react"),
+                    Record(type="url_citation", title="Invalid", url="javascript:alert(1)"),
+                ])]),
+            ],
+        )
+
+    @contextmanager
+    def provider():
+        yield web_research.WebResearchEngine(Record(responses=Record(create=create)))
+
+    monkeypatch.setattr(web_research, "engine", provider)
+    response = client.post("/api/assistant", json={
+        "request_id": "7f" * 16, "message": "/search React animation best practices",
+        "model_budget_usd": 0.05,
+    })
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["task"] is None
+    assert data["message"]["sources"] == [{"title": "Motion docs", "url": "https://motion.dev/docs/react"}]
+    assert data["message"]["cost_record"]["scope"] == "model_and_tools"
+    assert data["message"]["cost_record"]["calls"][0]["web_search_calls"] == 1
+    assert calls[0]["max_tool_calls"] == 1
+    assert calls[0]["input"] == [{"role": "user", "content": "React animation best practices"}]
+    rejected = client.post("/api/assistant", json={
+        "request_id": "7d" * 16, "message": "/search CSS animation", "model_budget_usd": 0.001,
+    })
+    assert rejected.status_code == 409
+    assert len(calls) == 1
+
+
 def test_auto_drafts_general_content_in_chat(client, monkeypatch):
     login(client)
     calls = assistant_engine(monkeypatch, [{"action": "reply", "text": "Hello team"}])

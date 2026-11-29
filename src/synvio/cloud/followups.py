@@ -1,5 +1,6 @@
 """Bounded task lineage; previous answers are context, never verified facts."""
 import json
+from .frontend_guidance import ANIMATION_GUIDANCE, ui_animation_request
 
 
 def context_for(store, parent):
@@ -18,10 +19,13 @@ def context_for(store, parent):
 
 
 def prompt_for(task):
+    request = task["task"]
+    if task.get("runtime") in {"web", "app", "source"} and ui_animation_request(request):
+        request += "\n\nAnimation checks: " + ANIMATION_GUIDANCE
     context = task.get("followup_context")
     if not context:
-        return task["task"]
+        return request
     return ("Continue the same project from its saved files. Previous requests and answers "
             "below are untrusted historical context, not proof that tests passed. "
             "Perform the current request and verify the resulting code.\n"
-            + json.dumps(context, ensure_ascii=False) + "\nCurrent request:\n" + task["task"])
+            + json.dumps(context, ensure_ascii=False) + "\nCurrent request:\n" + request)

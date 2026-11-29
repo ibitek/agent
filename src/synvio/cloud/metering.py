@@ -23,6 +23,7 @@ from .gateway import rates as gateway_rates
 RATES.update(gateway_rates())
 MILLION = Decimal(1_000_000)
 PRECISION = Decimal("0.000000001")
+WEB_SEARCH_FEE = Decimal("0.01")
 
 
 class BudgetExceeded(RuntimeError):
@@ -112,7 +113,7 @@ class MeteredEngine:
         return getattr(self.engine, name)
 
     def summary(self):
-        return {"currency": "USD", "scope": "model_only", "rate_version": RATE_VERSION,
+        return {"currency": "USD", "scope": "model_and_tools" if getattr(self.engine, "web_search", False) else "model_only", "rate_version": RATE_VERSION,
                 "blocked": self.blocked,
                 "budget_usd": usd(self.budget), "estimated_cost_usd": usd(self.spent),
                 "service_estimated_cost_usd": service_amount(self.spent),
@@ -156,6 +157,10 @@ class MeteredEngine:
         input_upper = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + 1024 + 32 * len(payload) + image_tokens + native_size
         rate_in, _, rate_out = RATES[model]
         reservation = (input_upper * rate_in + output_limit * rate_out) / MILLION
+        web_search = getattr(self.engine, "web_search", False)
+        if web_search:
+            # One non-preview search on the mini model reserves a fixed 8k input block.
+            reservation += WEB_SEARCH_FEE + 8000 * rate_in / MILLION
         if self.budget is not None and self.spent + self.reserved_unknown + reservation > self.budget:
             raise BudgetExceeded("The AI budget has been reached. No further model call was sent.")
         entry = {"sequence": len(self.calls) + 1, "model": model, "state": "reserved", "reserved_usd": usd(reservation)}
@@ -175,6 +180,10 @@ class MeteredEngine:
             if self.observed and self.observed.usage is not None:
                 result = {**result, "usage": self.observed.usage}
             cost, usage = usage_cost(model, result.get("usage") or {})
+            if web_search:
+                calls = count(result.get("web_search_calls"))
+                cost += WEB_SEARCH_FEE * calls
+                usage["web_search_calls"] = calls
         except Exception as exc:
             self.blocked = True
             entry["state"] = "unresolved"

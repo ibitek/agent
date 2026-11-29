@@ -18,6 +18,7 @@ from .store import Store, ready
 from .images import Images, require_vision
 from . import image_generation
 from .project_files import check_image_destination, save_generated_images
+from .frontend_guidance import ui_animation_request
 
 router = APIRouter(prefix="/api")
 SYSTEM = PERSONA + """\nReply in the latest substantive user's language. Short confirmations inherit it. Default to English.
@@ -149,7 +150,7 @@ def wants_changes(message):
     text=re.sub(r"^(?:please\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?","",text)
     if re.search(r"\b(?:(?:do not|don't|never)\s+(?:change|edit|modify|write|touch)|without\s+(?:changing|editing|modifying)\s+(?:any\s+)?(?:files|code|it|the project)|only (?:check|review|explain)|nie zmieniaj|bez zmian)\b",text): return False
     if re.match(r"^(?:how|why|what|should|explain|review|inspect|check|tell|show|describe|analy[sz]e|audit|summari[sz]e|jak|dlaczego|sprawdz|wyjasnij|read.only)\b",text): return False
-    return bool(re.search(r"\b(?:build|create|implement|fix|change|update|add|remove|delete|refactor|write|rename|convert|improve|redesign|make|zrob|zbuduj|dodaj|zmien|popraw|napraw|usun|zaimplementuj|stworz)\b",text))
+    return bool(re.search(r"\b(?:build|create|implement|fix|change|update|add|remove|delete|refactor|write|rename|convert|improve|redesign|make|animate|animuj|zrob|zbuduj|dodaj|zmien|popraw|napraw|usun|zaimplementuj|stworz)\b",text))
 
 
 def build_command(message):
@@ -284,6 +285,10 @@ async def send(body: Send):
         draft = automatic and general_draft(body.message)
         docs_topic = requested_topic(body.message)
         last_task = store.get(conversation['last_task_id']) if conversation.get('last_task_id') else None
+        animation_edit = ui_animation_request(intent_text(body.message))
+        review_only = bool(re.match(r"^(?:(?:please|prosze) )?(?:review (?:the )?(?:current )?(?:code|project|changes|diff)|(?:zrob przeglad|przejrzyj) (?:kodu|kod|zmiany))\b", intent_text(body.message)))
+        search_command = re.fullmatch(r"/search(?:\s+([\s\S]*))?", body.message.strip(), re.I)
+        search_sources = []
         retry = bool(last_task and last_task['status'] in {'failed','paused'} and re.fullmatch(r'(?:try again|retry|resume|continue|kontynuuj|wznow|wznów|sprobuj jeszcze raz|spróbuj jeszcze raz)[.! ]*', body.message.casefold().strip()))
         if image_options:
             destination = check_image_destination(
@@ -315,6 +320,32 @@ async def send(body: Send):
                     if last_task.get("project_id"):
                         conversation["project_id"] = last_task["project_id"]
             action = {"action": "image", "text": text}
+        elif search_command:
+            query = (search_command[1] or "").strip()
+            if not query or len(query) > 600 or body.images:
+                raise HTTPException(422, "Enter a search query of 1–600 characters without attachments.")
+            model = resolve_model("openai:low")
+            if not store.allow_paid_request():
+                raise HTTPException(429, "Your daily request limit has been reached. No search was started.")
+
+            def search():
+                from openjarvis.core.types import Message as EngineMessage, Role
+                from .web_research import engine
+
+                def persist(event):
+                    store.put_json("chat-cost", body.request_id, {
+                        "id": body.request_id, "conversation_id": value, **event
+                    })
+                    store.call("ZADD", store.key("chat-cost-history"), time.time(), body.request_id)
+
+                with engine() as provider:
+                    meter = MeteredEngine(provider, model, body.model_budget_usd, persist)
+                    result = meter.generate([EngineMessage(role=Role.USER, content=query)], model=model, max_tokens=1000)
+                    return result, meter.summary()
+
+            result, route_cost = await asyncio.to_thread(search)
+            search_sources = result["sources"]
+            action = {"action": "reply", "text": result["content"] or "Search returned no answer."}
         elif greeting(body.message) and not body.images:
             action = {"action": "reply", "text": "Cześć! W czym mogę pomóc?" if polish else local_reply()["content"]}
         elif confirmed:
@@ -326,8 +357,8 @@ async def send(body: Send):
             action={"action":"build"}
         elif build_command(body.message):
             action = {"action": "reply", "text": "Nie ma jeszcze zapisanego projektu do skompilowania." if polish else "There’s no saved project to build yet."}
-        elif wants_changes(body.message) and not draft and docs_topic is None and (
-            not automatic or coding_request(body.message)
+        elif wants_changes(body.message) and not draft and not review_only and docs_topic is None and (
+            not automatic or coding_request(body.message) or animation_edit
         ):
             action = {"action":"execute","task":body.message}
         elif confirmation(body.message):
@@ -340,12 +371,14 @@ async def send(body: Send):
                 from openjarvis.core.types import Message as EngineMessage, Role
                 from synvio.config import SYNVIOConfig
                 from .gateway import engine_for
-                read_only = planning_only(body.message) or draft or docs_topic is not None
+                read_only = planning_only(body.message) or draft or docs_topic is not None or review_only
                 messages = [EngineMessage(role=Role.SYSTEM, content=SYSTEM)]
                 history = conversation["messages"][:-1]
                 messages.extend(EngineMessage(role=Role(role), content=text) for role, text in bounded_history(history))
                 if read_only:
                     messages.append(EngineMessage(role=Role.SYSTEM, content="Read-only request. Reply or inspect; do not execute or verify."))
+                if review_only:
+                    messages.append(EngineMessage(role=Role.SYSTEM, content="Inspect relevant project files. Prioritize reproducible correctness, accessibility and regression issues with file references. Clearly identify any coverage limits."))
                 if draft:
                     messages.append(EngineMessage(role=Role.SYSTEM, content="Write the requested draft in the reply. Do not send it or change any files."))
                 if docs_topic:
@@ -425,7 +458,7 @@ async def send(body: Send):
         if kind in {"execute", "verify"}:
             conversation.pop("pending_action", None)
             authorized = wants_verification(body.message) if kind == "verify" else wants_changes(body.message)
-            runtime = "web" if kind == "execute" and (web_request(action["task"]) or web_request(body.message)) else "python"
+            runtime = "web" if kind == "execute" and (web_request(action["task"]) or web_request(body.message) or ui_animation_request(intent_text(action["task"]))) else "python"
             if kind == 'execute' and re.search(r'\b(?:react|vite|tsx|jsx)\b', action['task'] + ' ' + body.message, re.I):
                 runtime = 'app'
             previous = last_task
@@ -488,6 +521,8 @@ async def send(body: Send):
             message["project_images"] = project_image_paths
         elif generated_images:
             message["generated_images"] = generated_images
+        if search_sources:
+            message["sources"] = search_sources
         conversation["messages"].append(message)
         save()
         reply = {"conversation_id": value, "message": message, "task": created}
