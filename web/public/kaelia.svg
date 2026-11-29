@@ -1,81 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="1" y="1" width="62" height="62" rx="20" fill="#232332" stroke="#3d3d54" stroke-width="2"/>
-  <defs><rect id="pixel" width="4.16" height="4.16" rx=".92"/></defs>
-  <g fill="#efaa81">
-    <use href="#pixel" x="29.92" y="7.42"/>
-  </g>
-  <g fill="#bba5e1">
-    <use href="#pixel" x="29.92" y="11.92"/>
-    <use href="#pixel" x="20.92" y="16.42"/>
-    <use href="#pixel" x="25.42" y="16.42"/>
-    <use href="#pixel" x="29.92" y="16.42"/>
-    <use href="#pixel" x="34.42" y="16.42"/>
-    <use href="#pixel" x="16.42" y="20.92"/>
-    <use href="#pixel" x="20.92" y="20.92"/>
-    <use href="#pixel" x="25.42" y="20.92"/>
-    <use href="#pixel" x="29.92" y="20.92"/>
-    <use href="#pixel" x="16.42" y="25.42"/>
-  </g>
-  <g fill="#9781c3">
-    <use href="#pixel" x="38.92" y="16.42"/>
-    <use href="#pixel" x="34.42" y="20.92"/>
-    <use href="#pixel" x="38.92" y="20.92"/>
-    <use href="#pixel" x="43.42" y="20.92"/>
-    <use href="#pixel" x="20.92" y="25.42"/>
-    <use href="#pixel" x="25.42" y="25.42"/>
-    <use href="#pixel" x="29.92" y="25.42"/>
-    <use href="#pixel" x="38.92" y="25.42"/>
-    <use href="#pixel" x="43.42" y="25.42"/>
-    <use href="#pixel" x="16.42" y="29.92"/>
-    <use href="#pixel" x="20.92" y="29.92"/>
-    <use href="#pixel" x="43.42" y="29.92"/>
-    <use href="#pixel" x="16.42" y="34.42"/>
-    <use href="#pixel" x="43.42" y="34.42"/>
-    <use href="#pixel" x="16.42" y="38.92"/>
-    <use href="#pixel" x="43.42" y="38.92"/>
-    <use href="#pixel" x="16.42" y="43.42"/>
-    <use href="#pixel" x="20.92" y="43.42"/>
-    <use href="#pixel" x="38.92" y="43.42"/>
-    <use href="#pixel" x="43.42" y="43.42"/>
-    <use href="#pixel" x="20.92" y="47.92"/>
-    <use href="#pixel" x="38.92" y="47.92"/>
-  </g>
-  <g fill="#75658f">
-    <use href="#pixel" x="11.92" y="29.92"/>
-    <use href="#pixel" x="47.92" y="29.92"/>
-    <use href="#pixel" x="11.92" y="34.42"/>
-    <use href="#pixel" x="47.92" y="34.42"/>
-  </g>
-  <g fill="#f1ebfb">
-    <use href="#pixel" x="34.42" y="25.42"/>
-    <use href="#pixel" x="25.42" y="29.92"/>
-    <use href="#pixel" x="29.92" y="29.92"/>
-    <use href="#pixel" x="34.42" y="29.92"/>
-    <use href="#pixel" x="38.92" y="29.92"/>
-    <use href="#pixel" x="20.92" y="34.42"/>
-    <use href="#pixel" x="29.92" y="34.42"/>
-    <use href="#pixel" x="38.92" y="34.42"/>
-    <use href="#pixel" x="20.92" y="38.92"/>
-    <use href="#pixel" x="25.42" y="38.92"/>
-    <use href="#pixel" x="29.92" y="38.92"/>
-    <use href="#pixel" x="34.42" y="38.92"/>
-    <use href="#pixel" x="38.92" y="38.92"/>
-    <use href="#pixel" x="25.42" y="43.42"/>
-    <use href="#pixel" x="34.42" y="43.42"/>
-    <use href="#pixel" x="25.42" y="47.92"/>
-    <use href="#pixel" x="29.92" y="47.92"/>
-    <use href="#pixel" x="34.42" y="47.92"/>
-  </g>
-  <g fill="#433650">
-    <use href="#pixel" x="25.42" y="34.42"/>
-    <use href="#pixel" x="34.42" y="34.42"/>
-  </g>
-  <g fill="#9a7196">
-    <use href="#pixel" x="29.92" y="43.42"/>
-  </g>
-  <g fill="#aca0d1">
-    <use href="#pixel" x="25.42" y="52.42"/>
-    <use href="#pixel" x="29.92" y="52.42"/>
-    <use href="#pixel" x="34.42" y="52.42"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <rect x="1" y="1" width="98" height="98" rx="28" fill="#242424" stroke="#373737" stroke-width="2"/>
+  <g transform="translate(50 53) rotate(-6) skewX(-3) translate(-50 -50)">
+    <path d="M12 55V42C12 23 22 13 39 13H59C76 13 86 23 86 42V55"
+          fill="none" stroke="#aeaeae" stroke-width="4" stroke-linecap="round"/>
+    <path d="M36 25H66Q83 25 83 45V63Q83 81 66 81H36Q15 81 15 61V46Q15 25 36 25Z"
+          fill="#f6f6f5"/>
+    <rect x="25" y="36" width="48" height="34" rx="11" fill="#121212"/>
+    <g fill="#f6f6f5">
+      <ellipse cx="41.3" cy="53" rx="3.8" ry="4.4"/>
+      <ellipse cx="56.7" cy="53" rx="3.8" ry="4.4"/>
+    </g>
+    <g fill="#e9a381">
+      <rect x="6" y="44" width="11" height="26" rx="4"/>
+      <rect x="81" y="44" width="11" height="26" rx="4"/>
+    </g>
   </g>
 </svg>
