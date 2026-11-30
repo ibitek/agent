@@ -1,4 +1,5 @@
 """Run core, offline: fakeredis, scripted provider, no network, no paid calls."""
+import asyncio
 import time
 from decimal import Decimal
 from types import SimpleNamespace
@@ -231,3 +232,120 @@ def test_run_is_a_view_of_the_existing_task(client, monkeypatch):
     assert task["status"] == "queued" and task["model_budget_usd"] == pytest.approx(0.5 / 1.3)
     legacy = client.post("/api/tasks", json={"task": "x"})
     assert legacy.status_code == 429  # same project lock as before
+
+
+# --- Interruption between creating the run and recording it for retry -------
+
+class Interrupted(BaseException):
+    """Stands in for a process kill: not an Exception, so no handler cleans up."""
+
+
+def runs_service():
+    from synvio.cloud.runs.adapter import TaskWorkerAdapter
+    from synvio.cloud.runs.service import RunService
+    return RunService(cloud.get_store(), TaskWorkerAdapter())
+
+
+def spec(cap=0.5):
+    from synvio.cloud.runs.adapter import RunSpec
+    return RunSpec(task="Build a landing page", model_id="openai:low", provider_budget_usd=float(cost.provider_cap(cap)), runtime="web")
+
+
+def test_crash_after_task_created_before_request_recorded_adopts_the_same_run(client, monkeypatch):
+    login(client)
+    started, provider = fake_worker(monkeypatch)
+    service = runs_service()
+    real = service._mark_created
+    monkeypatch.setattr(service, "_mark_created", lambda *args: (_ for _ in ()).throw(Interrupted()))
+    with pytest.raises(Interrupted):
+        service.create(REQ, spec(), 0.5)
+    store = cloud.get_store()
+    assert len(store.history(50)) == 1
+    record = store.get_json("run-request", REQ)
+    assert record["state"] == "creating" and store.get(record["run_id"])  # the reservation names the task
+    store.call("DEL", store.key("run-create-lock", REQ))  # a killed process never releases its lock; it expires
+    monkeypatch.setattr(service, "_mark_created", real)
+    retried = make(client).json()  # the normal client retry, through the API
+    assert retried["id"] == record["run_id"] and retried["replayed"]
+    assert store.get_json("run-request", REQ)["state"] == "created"
+    client.post(f"/api/runs/{retried['id']}/start")
+    client.post(f"/api/runs/{retried['id']}/start")
+    again = make(client).json()
+    assert again["id"] == retried["id"] and again["state"] == "succeeded"
+    assert len(store.history(50)) == 1 and started == [retried["id"]] and provider.calls == 1
+    assert again["cost"]["measured"]["calls_recorded"] == 1
+
+
+def test_crash_after_reservation_before_task_created_creates_exactly_one_run(client, monkeypatch):
+    login(client)
+    started, provider = fake_worker(monkeypatch)
+    service = runs_service()
+    real = service.adapter.submit
+    monkeypatch.setattr(service.adapter, "submit", lambda *args: (_ for _ in ()).throw(Interrupted()))
+    with pytest.raises(Interrupted):
+        service.create(REQ, spec(), 0.5)
+    store = cloud.get_store()
+    reserved = store.get_json("run-request", REQ)["run_id"]
+    assert store.history(50) == [] and store.get(reserved) is None
+    store.call("DEL", store.key("run-create-lock", REQ))
+    monkeypatch.setattr(service.adapter, "submit", real)
+    retried = make(client).json()
+    assert retried["id"] == reserved and not retried["replayed"]
+    assert make(client).json()["id"] == reserved
+    client.post(f"/api/runs/{reserved}/start")
+    assert len(store.history(50)) == 1 and started == [reserved] and provider.calls == 1
+
+
+def test_reserved_run_id_cannot_be_created_twice(client):
+    login(client)
+    store = cloud.get_store()
+    value = "c" * 32
+    body = cloud.Task(task="Build a landing page", runtime="web")
+    cloud.create_task_with_id(body, value)
+    store.release(value)
+    with pytest.raises(cloud.HTTPException) as error:
+        cloud.create_task_with_id(body, value)
+    assert error.value.status_code == 409 and len(store.history(50)) == 1
+
+
+def test_legacy_task_route_does_not_accept_a_client_chosen_id(client):
+    login(client)
+    response = client.post("/api/tasks?value=" + "c" * 32, json={"task": "Build a calculator", "model_id": "openai:low"})
+    assert response.status_code == 202 and response.json()["id"] != "c" * 32
+
+
+def test_assistant_interrupted_after_creating_the_run_adopts_it_on_retry(client, monkeypatch):
+    from synvio.cloud import assistant
+    login(client)
+    started, provider = fake_worker(monkeypatch)
+    payload = {"request_id": "f" * 32, "message": "Build a calculator", "model_budget_usd": 0.1}
+    real = assistant.Store
+    # Interrupt the first request right after the run exists, before its reply is stored.
+    def crashing():
+        store = real()
+        put = store.put_json
+        def put_json(kind, key, value, *args, **kwargs):
+            if kind == "conversation" and any(item.get("id") == "f" * 32 + "-reply" for item in value.get("messages", [])):
+                raise Interrupted()
+            return put(kind, key, value, *args, **kwargs)
+        store.put_json = put_json
+        return store
+    monkeypatch.setattr(assistant, "Store", crashing)
+    with pytest.raises(Interrupted):  # the handler itself, so the kill is not wrapped by ASGI middleware
+        asyncio.run(assistant.send(assistant.Send(**payload)))
+    store = cloud.get_store()
+    [created] = store.history(50)
+    store.call("DEL", store.key("conversation-lock", "f" * 32))  # a killed process never releases it
+    monkeypatch.setattr(assistant, "Store", real)
+    retried = client.post("/api/assistant", json=payload)
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["task"]["id"] == created["id"] and retried.json()["task"]["status"] == "queued"
+    assert client.post("/api/assistant", json=payload).json() == retried.json()
+    client.post(f"/api/tasks/{created['id']}/run")
+    client.post(f"/api/tasks/{created['id']}/run")
+    chat = client.get("/api/conversations/" + "f" * 32).json()
+    assert chat["last_task_id"] == created["id"]
+    assert [item["id"] for item in chat["messages"]].count("f" * 32 + "-reply") == 1
+    assert len(store.history(50)) == 1 and started == [created["id"]] and provider.calls == 1
+    run = client.get(f"/api/runs/{created['id']}").json()
+    assert run["state"] == "succeeded" and run["cost"]["measured"]["calls_recorded"] == 1

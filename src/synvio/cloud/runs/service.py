@@ -2,6 +2,7 @@
 import hashlib
 import json
 import time
+import uuid
 from dataclasses import asdict
 
 from fastapi import HTTPException
@@ -60,9 +61,16 @@ class RunService:
         return events.page(run_id, self.store.events(run_id, after), after)
 
     def create(self, request_id, spec, max_cost_usd):
+        """Create at most one run per request id, even across a crash.
+
+        The run id is reserved and stored with the request id BEFORE the task
+        exists (state ``creating``). A crash between creating the task and
+        marking the request ``created`` therefore leaves a record that names
+        the task, and a retry adopts it instead of creating a second one.
+        """
         marker = fingerprint(spec, max_cost_usd)
         cached = self.store.get_json("run-request", request_id)
-        if cached:
+        if cached and cached.get("state", "created") == "created":
             return self._replay(cached, marker)
         lock = self.store.key("run-create-lock", request_id)
         if not self.store.call("SET", lock, request_id, "NX", "EX", 60):
@@ -70,15 +78,27 @@ class RunService:
         try:
             cached = self.store.get_json("run-request", request_id)  # a concurrent retry may have finished
             if cached:
-                return self._replay(cached, marker)
-            estimate = cost.estimate(resolve_model(spec.model_id), max_cost_usd)
-            if not estimate["affordable"]:
-                raise HTTPException(422, f"The spending limit is below the minimum for one model call (${estimate['minimum_call_usd']}). No work was started.")
-            run_id = self.adapter.submit(spec)
-            self.store.put_json("run-request", request_id, {"fingerprint": marker, "run_id": run_id})
+                if cached["fingerprint"] != marker:
+                    raise HTTPException(409, "This request identifier belongs to a different task or spending limit.")
+                if cached.get("state", "created") == "created" or self.adapter.exists(self.store, cached["run_id"]):
+                    # Interrupted after the task was created: adopt it, never submit again.
+                    self._mark_created(request_id, marker, cached["run_id"])
+                    return {**self.get(cached["run_id"]), "replayed": True}
+                run_id = cached["run_id"]  # Interrupted before the task existed: safe to submit under the reserved id.
+            else:
+                estimate = cost.estimate(resolve_model(spec.model_id), max_cost_usd)
+                if not estimate["affordable"]:
+                    raise HTTPException(422, f"The spending limit is below the minimum for one model call (${estimate['minimum_call_usd']}). No work was started.")
+                run_id = uuid.uuid4().hex
+                self.store.put_json("run-request", request_id, {"fingerprint": marker, "run_id": run_id, "state": "creating"})
+            self.adapter.submit(spec, run_id)
+            self._mark_created(request_id, marker, run_id)
             return {**self.get(run_id), "replayed": False}
         finally:
             self.store.call("EVAL", "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", 1, lock, request_id)
+
+    def _mark_created(self, request_id, marker, run_id):
+        self.store.put_json("run-request", request_id, {"fingerprint": marker, "run_id": run_id, "state": "created"})
 
     def _replay(self, cached, marker):
         if cached["fingerprint"] != marker:

@@ -292,6 +292,16 @@ def task_row(store, value, item=None):
 
 @app.post("/api/tasks", status_code=202)
 def create_task(body: Task):
+    return create_task_with_id(body, uuid.uuid4().hex)
+
+
+def create_task_with_id(body: Task, value: str):
+    """Create a task under an id chosen in advance.
+
+    The run core reserves the id together with its request id before calling
+    this, so a retry after a crash can tell whether the task already exists.
+    Never exposed as a route: clients cannot choose task ids.
+    """
     if greeting(body.task):
         raise HTTPException(422, "This is a greeting. Send it in the conversation for a free reply.")
     if body.workspace != PROJECT:
@@ -316,8 +326,9 @@ def create_task(body: Task):
         head = store.get_json("thread-head", parent.get("thread_id", parent["id"]), parent["id"])
         if head != parent["id"]:
             raise HTTPException(409, "This conversation has a newer version. Continue from its latest run.")
+    if store.get(value):
+        raise HTTPException(409, "A run with this id already exists.")
     now = time.time()
-    value = uuid.uuid4().hex
     item = {"id": value, "model_budget_usd": body.model_budget_usd, "task": body.task, "workspace": PROJECT, "model": model, "model_id": body.model_id, "status": "queued", "created_at": now, "updated_at": now, "deadline": now + JOB_SECONDS + 60, "report": None, "error": None}
     item["images"] = body.images
     item.update(project_id=parent.get("project_id") if parent else body.project_id, runtime=body.runtime, operation=body.operation, parent_id=body.parent_id, thread_id=parent.get("thread_id", parent["id"]) if parent else value,

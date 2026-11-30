@@ -23,8 +23,14 @@ class RunSpec:
 class ExecutionAdapter(Protocol):
     name: str
 
-    def submit(self, spec: RunSpec) -> str:
-        """Create a queued run and return its id. Must not start paid work."""
+    def submit(self, spec: RunSpec, run_id: str) -> str:
+        """Create a queued run under ``run_id`` (reserved by the caller) and return it.
+
+        Must not start paid work. Must refuse if ``run_id`` already exists.
+        """
+
+    def exists(self, store, run_id: str) -> bool:
+        """Whether a run with this id was created, even if its creator crashed."""
 
     async def start(self, run_id: str, request) -> None:
         """Begin execution. Calling it twice must not execute twice."""
@@ -37,11 +43,14 @@ class TaskWorkerAdapter:
     """Production adapter over the existing task, worker and pause machinery."""
     name = "task-worker"
 
-    def submit(self, spec):
-        from ..app import Task, create_task
-        created = create_task(Task(task=spec.task, model_id=spec.model_id, model_budget_usd=spec.provider_budget_usd,
-                                   project_id=spec.project_id, runtime=spec.runtime, operation=spec.operation, parent_id=spec.parent_id))
+    def submit(self, spec, run_id):
+        from ..app import Task, create_task_with_id
+        created = create_task_with_id(Task(task=spec.task, model_id=spec.model_id, model_budget_usd=spec.provider_budget_usd,
+                                           project_id=spec.project_id, runtime=spec.runtime, operation=spec.operation, parent_id=spec.parent_id), run_id)
         return created["id"]
+
+    def exists(self, store, run_id):
+        return store.get(run_id) is not None
 
     async def start(self, run_id, request):
         from ..app import execute_task
