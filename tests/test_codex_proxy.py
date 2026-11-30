@@ -152,4 +152,8 @@ def test_preflight_reloads_cost_under_the_inference_lock(monkeypatch):
             return json.dumps({'model':store.task['model'],'input':'hello'}).encode()
     with pytest.raises(HTTPException) as caught:
         asyncio.run(proxy.response(ID,Request()))
-    assert caught.value.status_code==429 and not store.lock
+    # 409 is final for the Codex CLI: a spending stop must never be retried like a rate limit.
+    assert caught.value.status_code==409 and not store.lock
+    assert caught.value.detail.startswith('Stopped at your spending limit: $0.6370 used of $0.6500')
+    assert 'No new model call was sent' in caught.value.detail and 'previous spending cap' not in caught.value.detail
+    assert store.task['failure_kind']=='budget' and store.task['pause_message']==caught.value.detail

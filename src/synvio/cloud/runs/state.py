@@ -22,7 +22,7 @@ def budget_blocked(task):
     """True when the spending guard, not the user or a crash, stopped the run."""
     error = str(task.get("error") or "")
     record = task.get("cost_record") or {}
-    return "BudgetExceeded" in error or "AI budget has been reached" in error or any(
+    return task.get("failure_kind") == "budget" or "BudgetExceeded" in error or "AI budget has been reached" in error or any(
         call.get("preflight_exceeded") for call in record.get("calls") or [])
 
 

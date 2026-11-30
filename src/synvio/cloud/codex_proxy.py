@@ -117,9 +117,14 @@ async def response(value:str,request:Request):
             store.fields(value, failure_kind='usage_review', pause_message=message)
             raise HTTPException(409, message)
         if task['model_budget_usd'] is not None and spent+reserve>Decimal(str(task['model_budget_usd'])):
-            message = 'This run still has a previous spending cap. Resume to continue with live usage tracking.'
+            from .retail import service_amount
+            money=lambda amount: '$'+format(Decimal(service_amount(amount)).quantize(Decimal('0.0001')),'f')
+            message = (f"Stopped at your spending limit: {money(spent)} used of {money(Decimal(str(task['model_budget_usd'])))}, "
+                       f"and the next model call could need up to {money(reserve)}. No new model call was sent. "
+                       "Saved work is kept; raise the limit to continue.")
             store.fields(value, failure_kind='budget', pause_message=message)
-            raise HTTPException(429, message)
+            # 409, not 429: a client must not retry a spending stop as if it were a rate limit.
+            raise HTTPException(409, message)
         entry={'sequence':len(calls)+1,'model':task['model'],'state':'reserved','reserved_usd':usd(reserve)}
         calls.append(entry)
         store.write_cost(value,record(task,calls,spent,reserve))

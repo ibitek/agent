@@ -71,6 +71,8 @@ def make(client, cap=0.5, request_id=REQ, runtime="web", **extra):
     ({"status": "paused"}, RunState.PAUSED),
     ({"status": "paused", "cancel_requested": True}, RunState.CANCELLED),
     ({"status": "paused", "error": "BudgetExceeded: The AI budget has been reached."}, RunState.BUDGET_BLOCKED),
+    ({"status": "paused", "failure_kind": "budget"}, RunState.BUDGET_BLOCKED),  # Codex proxy spending stop
+    ({"status": "paused", "failure_kind": "provider_rate_limit"}, RunState.PAUSED),
     ({"status": "cancelled"}, RunState.CANCELLED),
 ])
 def test_state_is_derived_from_stored_status(task, expected):
