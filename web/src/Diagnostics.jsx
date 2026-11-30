@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Terminal } from 'lucide-react'
+import { ChevronDown, Terminal } from './icons.jsx'
 import { getJSON } from './api.js'
 
 export default function Diagnostics({taskId,events,task,previewMessages=[]}){

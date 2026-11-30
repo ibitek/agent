@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Link2, Monitor, Pause, RefreshCw, Square } from 'lucide-react'
+import { ArrowDown, ArrowUp, Link2, Monitor, Pause, RefreshCw, Square } from './icons.jsx'
 import { getJSON } from './api.js'
 import { localBrowserCommand, researchTab, researchSteps } from './localResearch.js'
 

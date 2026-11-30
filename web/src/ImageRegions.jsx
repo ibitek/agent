@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Crosshair, Trash2 } from 'lucide-react'
+import { Crosshair, Trash2 } from './icons.jsx'
 
 const maxRegions = 8
 const unit = value => Math.max(0, Math.min(1, value))

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Braces, Download, ImagePlus, Pause, Play, Sparkles } from 'lucide-react'
+import { Braces, Download, ImagePlus, Pause, Play, Sparkles } from './icons.jsx'
 import { imageTypes, readReferenceImage } from './imageAssets.js'
 import { createMotionProject, drawMotionFrame, motionFormats, motionLayerExample, motionPresetFor, motionPresets, parseMotionProject } from './motionProject.js'
 

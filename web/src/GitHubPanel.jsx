@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Github, X } from 'lucide-react'
+import { Github, X } from './icons.jsx'
 import { getJSON } from './api.js'
 
 const uuid = () => crypto.randomUUID().replaceAll('-', '')

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowUpRight, Download, ImagePlus, Paperclip, Save, Sparkles, X } from 'lucide-react'
+import { ArrowUpRight, Download, ImagePlus, Paperclip, Save, Sparkles, X } from './icons.jsx'
 import { getJSON } from './api.js'
 import { imageTypes, makeProjectImage, prepareMaskedEdit, readReferenceImage } from './imageAssets.js'
 import ImageRegions, { describeImageEdits } from './ImageRegions.jsx'

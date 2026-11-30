@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Cloud, Monitor } from 'lucide-react'
+import { Cloud, Monitor } from './icons.jsx'
 import LocalBrowser from './LocalBrowser.jsx'
 
 export default function BrowserWorkspace({ children, request, onRequestOpened }) {

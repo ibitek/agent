@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ArrowDown, Camera, CheckCircle2, FileCode2, Terminal, AlertCircle } from 'lucide-react'
+import { Activity, ArrowDown, Camera, CheckCircle2, FileCode2, Terminal, AlertCircle } from './icons.jsx'
 import CodexBrowser from './CodexBrowser.jsx'
 import { activityItems } from './liveActivity.js'
 import { getJSON } from './api.js'

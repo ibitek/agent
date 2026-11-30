@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Film, Play, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Film, Play, RefreshCw } from './icons.jsx'
 import { getJSON } from './api.js'
 import { bestVideoModel } from './videoModel.js'
 

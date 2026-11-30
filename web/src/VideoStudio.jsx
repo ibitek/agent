@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Film, ImagePlus, MessageSquare, Plus, Save, Trash2, UsersRound } from 'lucide-react'
+import { ArrowDown, ArrowUp, Film, ImagePlus, MessageSquare, Plus, Save, Trash2, UsersRound } from './icons.jsx'
 import { getJSON } from './api.js'
 import { imageTypes, readReferenceImage } from './imageAssets.js'
 import VideoBatch from './VideoBatch.jsx'

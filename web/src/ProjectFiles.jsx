@@ -5,7 +5,7 @@ import 'prismjs/components/prism-tsx'
 import 'prismjs/components/prism-json'
 import 'prismjs/components/prism-python'
 import { useEffect, useRef, useState } from 'react'
-import { FileCode2, Folder, FolderOpen, ChevronRight, ChevronDown, LoaderCircle } from 'lucide-react'
+import { FileCode2, Folder, FolderOpen, ChevronRight, ChevronDown, LoaderCircle } from './icons.jsx'
 import { getJSON } from './api.js'
 
 function tree(paths){const root=Object.create(null);for(const name of paths){let node=root;const parts=name.split('/');parts.forEach((part,index)=>{node[part]??={children:Object.create(null),path:parts.slice(0,index+1).join('/'),file:index===parts.length-1};node=node[part].children})}return root}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Hammer, LoaderCircle } from 'lucide-react'
+import { Hammer, LoaderCircle } from './icons.jsx'
 import { getJSON } from './api.js'
 
 export default function ApplicationBuild({taskId,revision,onReady}){

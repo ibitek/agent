@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Gauge } from 'lucide-react'
+import { Gauge } from './icons.jsx'
 import SpendControl from './SpendControl.jsx'
 import { formatSpendCap } from './spendCap.js'
 import { getJSON } from './api.js'

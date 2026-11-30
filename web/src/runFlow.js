@@ -36,6 +36,7 @@ export function describeRun(run) {
     busy: ['queued', 'running', 'cancelling'].includes(run.state),
     canCancel: ['queued', 'running'].includes(run.state),
     limit: cap == null ? 'No limit' : `${money(cap)} limit`,
+    limitAmount: cap == null ? 'None' : money(cap),
     // Ceiling set before the work started: an estimate, not a charge.
     limitKind: 'estimate',
     measured: measured.status === 'none' ? 'No model calls yet' : `${money(measured.model_usd)} measured`,

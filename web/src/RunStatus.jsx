@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Ban, Check, CircleAlert, LoaderCircle, Pause } from 'lucide-react'
+import { ArrowUpRight, Ban, CircleAlert, Pause } from './icons.jsx'
 import { getJSON } from './api.js'
+import KaeliaMark from './KaeliaMark.jsx'
 import { describeRun } from './runFlow.js'
 import './run.css'
 
@@ -21,15 +22,17 @@ export default function RunStatus({taskId, updatedAt, status, onOpen, onCancelle
     try { setRun(await getJSON(`/api/runs/${taskId}/cancel`, {method: 'POST'})); onCancelled?.() }
     catch (cause) { setError(cause.message) } finally { setBusy(false) }
   }
-  const Icon = view.busy ? LoaderCircle : view.tone === 'ok' ? Check : view.tone === 'error' ? CircleAlert : Pause
+  const Icon = view.tone === 'error' ? CircleAlert : Pause
   return <section className={`run-status is-${view.tone}`} aria-label="Task status" data-state={view.state}>
     <div className="run-status-head">
-      <span className="run-status-icon"><Icon size={15} className={view.busy ? 'spin' : ''} aria-hidden="true"/></span>
+      <span className="run-status-icon">{view.busy || view.tone === 'ok'
+        ? <KaeliaMark size={30} mood={view.busy ? 'working' : 'done'}/>
+        : <Icon size={16} aria-hidden="true"/>}</span>
       <div className="run-status-title"><strong role="status">{view.label}</strong><span>{view.summary}</span></div>
       <span className="run-status-model">{run.model?.name}</span>
     </div>
     <dl className="run-status-cost">
-      <div><dt>Limit</dt><dd>{view.limit} <em>estimate</em></dd></div>
+      <div><dt>Limit</dt><dd>{view.limitAmount} <em>ceiling</em></dd></div>
       <div><dt>Cost</dt><dd>{view.measured}{view.unconfirmed && <> · {view.unconfirmed}</>}</dd></div>
       {view.workspace && <div><dt>Workspace</dt><dd>{view.workspace}</dd></div>}
     </dl>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, Check, ChevronDown, Moon, Sun } from 'lucide-react'
+import { Bot, Check, ChevronDown, Moon, Sun } from './icons.jsx'
 
 export function ThemeSwitch(){
   const [theme,setTheme]=useState(()=>document.documentElement.dataset.theme||'dark')

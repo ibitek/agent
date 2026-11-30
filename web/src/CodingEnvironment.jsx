@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Box } from 'lucide-react'
+import { Box } from './icons.jsx'
 import { getJSON } from './api.js'
 
 export default function CodingEnvironment(){

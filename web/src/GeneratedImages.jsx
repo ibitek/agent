@@ -1,4 +1,4 @@
-import { Download, Pencil } from 'lucide-react'
+import { Download, Pencil } from './icons.jsx'
 import { generatedImageUrl } from './imageAssets.js'
 
 export default function GeneratedImages({ images, onEdit, disabled }) {

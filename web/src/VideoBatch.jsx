@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Film } from 'lucide-react'
+import { Film } from './icons.jsx'
 import { getJSON } from './api.js'
 
 const formatUSD = new Intl.NumberFormat('en-US', {

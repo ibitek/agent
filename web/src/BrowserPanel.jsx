@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Globe, Plus, Square, RefreshCw } from 'lucide-react'
+import { Globe, Plus, Square, RefreshCw } from './icons.jsx'
 import { getJSON } from './api.js'
 
 const requestId=()=>crypto.randomUUID().replaceAll('-','')
