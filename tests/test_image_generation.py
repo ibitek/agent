@@ -154,3 +154,14 @@ def test_image_generation_cannot_overwrite_newer_project_revision(client, monkey
     assert response.json()["message"]["generated_images"]
     assert store.get_json("thread-head", thread) == newer
     assert len(store.history(10)) == 1 and len(calls) == 1
+
+
+def test_default_spend_cap_does_not_block_chat_image_requests_but_studio_still_must_be_uncapped(client, monkeypatch):
+    install_provider(monkeypatch)
+    login(client)
+    chat = client.post("/api/assistant", json={"request_id": "7" * 32, "message": "Wygeneruj obraz kawiarni.", "model_budget_usd": 0.15})
+    assert chat.status_code == 200, chat.text
+    assert chat.json()["message"]["kind"] == "image"
+    studio = client.post("/api/assistant", json={"request_id": "8" * 32, "message": "Kawiarnia", "model_budget_usd": 0.15,
+                                                 "image_options": {"variants": 1, "save_to_project": False}})
+    assert studio.status_code == 422

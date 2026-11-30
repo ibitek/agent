@@ -35,6 +35,7 @@ from .image_generation import router as image_generation_router
 from .projects import router as projects_router
 from .video_studio import router as video_studio_router
 from .video_render import router as video_render_router
+from .runs.api import router as runs_router
 from .dev_environment import router as developer_environment_router
 from .common import JOB_SECONDS, PROJECT, estimate, greeting, limits, local_reply, model_catalog, public_error, resolve_model, safe_path
 from .store import StorageUnavailable, Store, ready as storage_ready
@@ -57,6 +58,7 @@ app.include_router(image_generation_router)
 app.include_router(projects_router)
 app.include_router(video_studio_router)
 app.include_router(video_render_router)
+app.include_router(runs_router)
 
 
 class Login(BaseModel):

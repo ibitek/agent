@@ -229,7 +229,9 @@ def files_for(store, conversation):
 async def send(body: Send):
     from .app import Task, create_task, tasks_ready
     image_options = body.image_options or requested_images(body.message)
-    if image_options and body.model_budget_usd is not None:
+    # Images are pay-as-you-go and outside the text-model cap. An explicit studio request
+    # must say so; a request detected in chat proceeds, so a default cap never blocks it.
+    if body.image_options is not None and body.model_budget_usd is not None:
         raise HTTPException(422, "Image generation uses pay-as-you-go pricing and cannot run under a text-model budget.")
     try:
         if body.images and image_options is None:
