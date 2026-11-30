@@ -12,8 +12,8 @@ test('limit is labelled as a ceiling and measured cost is separate', () => {
   const done = describeRun(run('succeeded', {result: {open: 'preview'}, cost: {estimate: {cap_usd: '0.2'}, measured: {status: 'recorded', model_usd: '0.000273', pending_usd: '0', compute_estimate_usd: '0.0012'}}}))
   assert.equal(done.measured, '$0.0003 measured')
   assert.equal(done.workspace, '$0.0012 workspace (estimate)')
-  assert.equal(done.openLabel, 'Open Preview')
-  assert.equal(done.openTab, 'preview')
+  assert.equal(done.next.label, 'Open Preview')
+  assert.equal(done.next.tab, 'preview')
 })
 
 test('unlimited and unconfirmed cost are explicit', () => {
@@ -23,10 +23,22 @@ test('unlimited and unconfirmed cost are explicit', () => {
 })
 
 test('code runs open in Code & files; terminal states cannot be cancelled', () => {
-  assert.equal(describeRun(run('succeeded', {result: {open: 'code'}})).openTab, 'code')
+  assert.equal(describeRun(run('succeeded', {result: {open: 'code'}})).next.tab, 'code')
   for (const state of ['succeeded', 'failed', 'cancelled', 'paused', 'budget_blocked', 'cancelling']) assert.equal(describeRun(run(state)).canCancel, false)
   assert.match(describeRun(run('budget_blocked')).note, /No further model call/)
   assert.equal(describeRun(null), null)
+})
+
+test('every state has one clear next action', () => {
+  assert.deepEqual(describeRun(run('running')).next, {label: 'Watch in Live', tab: 'live'})
+  assert.deepEqual(describeRun(run('queued')).next.tab, 'live')
+  assert.deepEqual(describeRun(run('succeeded', {result: {open: 'preview'}})).next, {label: 'Open Preview', tab: 'preview'})
+  assert.deepEqual(describeRun(run('succeeded', {result: {open: 'code'}})).next, {label: 'Open Code & files', tab: 'code'})
+  assert.deepEqual(describeRun(run('succeeded')).next, {label: 'Review in Activity', tab: 'activity'})
+  for (const state of ['failed', 'paused', 'cancelled', 'budget_blocked']) {
+    assert.equal(describeRun(run(state)).next.tab, 'activity')
+    assert.ok(describeRun(run(state)).summary.length > 0)
+  }
 })
 
 test('event pages merge by stable id without duplicates or gaps after a reconnect', () => {

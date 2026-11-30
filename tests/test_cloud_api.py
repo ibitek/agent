@@ -645,6 +645,7 @@ def test_non_web_page_operations_do_not_get_routed_as_websites(message):
 def test_verification_worker_never_opens_model_or_publishes_project_changes(client, monkeypatch):
     from types import SimpleNamespace
     from synvio.cloud import worker
+    from synvio.cloud.runs import executors
     from synvio import runtime
     login(client)
     value = client.post("/api/tasks", json={"task": "Run existing tests", "operation": "verify"}).json()["id"]
@@ -661,7 +662,7 @@ def test_verification_worker_never_opens_model_or_publishes_project_changes(clie
         def run(self):
             assert self.workspace.read_text("test_ok.py") == before["test_ok.py"]
             return SimpleNamespace(passed=True, to_dict=lambda: {"passed": True, "stdout_tail": "1 passed", "returncode": 0})
-    monkeypatch.setattr(worker, "VercelTestRunner", Runner)
+    monkeypatch.setattr(executors, "VercelTestRunner", Runner)
     assert worker.run(value) == 0
     result = store.get(value)
     assert result["status"] == "completed"
@@ -704,6 +705,7 @@ def test_live_compute_stops_accruing_after_workspace_closes(client, monkeypatch)
 
 def test_static_worker_uses_real_file_loop_without_creating_sandbox(client, monkeypatch):
     from synvio.cloud import worker
+    from synvio.cloud.runs import executors
     login(client)
     assistant_engine(monkeypatch, [
         {'action': 'write', 'path': 'index.html', 'content': '<h1>Website</h1>'},
@@ -712,7 +714,7 @@ def test_static_worker_uses_real_file_loop_without_creating_sandbox(client, monk
     value = client.post('/api/tasks', json={'task': 'Build a website', 'runtime': 'web'}).json()['id']
     store = cloud.get_store()
     store.fields(value, status='running')
-    monkeypatch.setattr(worker, 'VercelTestRunner', lambda *args, **kwargs: pytest.fail('Static builder must not create a sandbox'))
+    monkeypatch.setattr(executors, 'VercelTestRunner', lambda *args, **kwargs: pytest.fail('Static builder must not create a sandbox'))
     assert worker.run(value) == 0
     result = store.get(value)
     assert result['status'] == 'completed'

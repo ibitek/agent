@@ -43,6 +43,15 @@ def estimate(body: Estimate):
     return cost.estimate(resolve_model(body.model_id), body.max_cost_usd)
 
 
+@router.get("/executors")
+def executors():
+    """Who can do the work here, and what is missing. No model call, no secret values."""
+    from .executors import EXECUTORS
+    from .openjarvis import probe
+    return {"executors": [{"name": item.name, "purpose": item.purpose} for item in EXECUTORS.values()],
+            "openjarvis": probe()}
+
+
 @router.post("", status_code=202)
 async def create(body: Create, request: Request):
     spec = RunSpec(task=body.task, model_id=body.model_id, provider_budget_usd=None if body.max_cost_usd is None else float(cost.provider_cap(body.max_cost_usd)),

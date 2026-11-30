@@ -17,6 +17,12 @@
   --canvas-dot: #30302e;
   --workspace-ease: cubic-bezier(.22, 1, .36, 1);
   --shadow: 0 16px 50px #0004;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
 }
 
 :root[data-theme=light] {
@@ -88,14 +94,19 @@
 .builder-layout .chat-panel-heading {
   height: 58px;
   min-height: 58px;
-  padding-inline: 20px;
+  padding-inline: var(--space-4);
   font-size: 14px;
   font-weight: 760;
   color: var(--text);
 }
 .builder-layout .chat-panel-heading .icon-button { width: 36px; height: 36px; }
 .builder-layout .chat-panel-heading svg { color: inherit; }
-.builder-layout .chat-scroll { padding-inline: clamp(16px, 2.25vw, 30px); }
+.builder-layout .chat-scroll { padding-inline: var(--space-5); }
+.builder-layout .chat-messages { padding-block: var(--space-5); }
+.builder-layout .unified-message { margin-bottom: var(--space-5); }
+.builder-layout .message-content > .run-status,
+.builder-layout .message-content > .chat-work-card,
+.builder-layout .message-content > .live-work-progress { margin-top: var(--space-3); margin-bottom: 0; }
 .builder-layout .chat-welcome {
   min-height: 0;
   justify-content: flex-start;
@@ -146,7 +157,7 @@
 .builder-layout .message-text p { font-size: 14px; line-height: 1.65; }
 .builder-layout .message-author { font-size: 13px; }
 .builder-layout .unified-message.user .message-text { border-radius: 17px; border: 1px solid var(--line); }
-.builder-layout .chat-composer-area { padding: 12px 15px 10px; }
+.builder-layout .chat-composer-area { padding: var(--space-3) var(--space-4) var(--space-2); }
 .builder-layout .unified-composer {
   border-radius: 20px;
   border-color: var(--line);
@@ -173,15 +184,15 @@
   min-height: 58px;
   height: 58px;
   gap: 8px;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-4);
   background: var(--panel);
 }
 .builder-layout .workspace-panel-header .workspace-tabs {
   min-width: 0;
   flex: 0 1 auto;
   flex-wrap: nowrap;
-  gap: 3px;
-  padding: 3px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   overflow-x: auto;
   scrollbar-width: none;
   border: 1px solid var(--line);
@@ -189,23 +200,52 @@
   background: var(--bg);
 }
 .builder-layout .workspace-panel-header .workspace-tabs > button {
-  min-height: 33px;
+  position: relative;
+  min-height: 34px;
   flex: none;
-  padding: 0 10px;
+  gap: 7px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: 10px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 650;
   color: var(--muted);
+  transition: color .15s, background .15s, border-color .15s;
 }
 .builder-layout .workspace-panel-header .workspace-tabs > button.active {
   color: var(--text);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-color: var(--accent-border);
+}
+.builder-layout .workspace-panel-header .workspace-tabs > button.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  translate: -50% 0;
 }
 .builder-layout .workspace-tabs > button.active svg { color: var(--accent); }
-.builder-layout .workspace-panel-header .workspace-tabs > button:hover:not(:disabled) { transform: none; color: var(--text); }
+.builder-layout .workspace-panel-header .workspace-tabs > button:hover:not(:disabled):not(.active) { transform: none; color: var(--text); background: var(--control-hover); }
+.builder-layout .workspace-panel-header .workspace-tabs > button:disabled { opacity: .42; cursor: not-allowed; }
+.builder-layout .workspace-panel-header .workspace-tabs > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.builder-layout .workspace-tabs > button.is-busy::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: live-pulse 2s infinite;
+}
 .builder-layout .workspace-panel-header > .icon-button { flex: none; width: 36px; height: 36px; }
 .builder-layout .workbench-panel { min-height: 0; }
-.builder-layout .workspace-panel-scroll { padding: 16px; }
+.builder-layout .workspace-panel-scroll { padding: var(--space-4); }
 .builder-layout .workbench-panel[data-view=preview] .workspace-panel-scroll { padding: 0; }
 .builder-layout .canvas-placeholder {
   min-height: 0;

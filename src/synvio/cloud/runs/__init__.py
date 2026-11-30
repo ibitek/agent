@@ -7,6 +7,10 @@ Boundaries (each module depends only on the ones listed):
 * ``cost``    - pure preflight estimate and measured-cost view.
 * ``adapter`` - execution port. The production adapter wraps the existing
   task creation, worker and pause machinery; tests use a fake.
+* ``executors`` - the coordinator's choice of who does the work (Codex,
+  web builder, OpenJarvis developer agent, checks) behind one ``RunContext``
+  for events, the spending limit and cancellation. Used by ``worker``.
+* ``openjarvis`` - OpenJarvis research adapter and an offline capability probe.
 * ``service`` - idempotent orchestration over an adapter and the store.
 * ``api``     - thin FastAPI router (``/api/runs``).
 

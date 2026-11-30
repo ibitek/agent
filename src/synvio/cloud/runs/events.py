@@ -13,7 +13,7 @@ CHANNEL_BY_TYPE = {
     "strategy_change": "live", "codex_workspace": "live", "application_build": "live",
     "preview_source_check": "live", "application_source_check": "live",
     # Lifecycle: the run's own story.
-    "task_queued": "activity", "task_finished": "activity", "task_error": "activity",
+    "task_queued": "activity", "executor_selected": "activity", "task_finished": "activity", "task_error": "activity",
     "task_cancelled": "activity", "work_resumed": "activity", "pause_requested": "activity",
     "cancel_requested": "activity", "edit_rejected": "activity", "repair_limit_reached": "activity",
     # Money.
