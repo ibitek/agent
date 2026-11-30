@@ -10,6 +10,7 @@ import './studio.css'
 import './builder.css'
 import './workspace.css'
 import './live.css'
+import './kaelia-workspace.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><App /></React.StrictMode>,
