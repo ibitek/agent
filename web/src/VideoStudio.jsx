@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Film, ImagePlus, Plus, Save, Trash2, UsersRound } from 'lucide-react'
+import { ArrowDown, ArrowUp, Film, ImagePlus, MessageSquare, Plus, Save, Trash2, UsersRound } from 'lucide-react'
 import { getJSON } from './api.js'
 import { imageTypes, readReferenceImage } from './imageAssets.js'
 import VideoBatch from './VideoBatch.jsx'
@@ -67,7 +67,7 @@ function ReferenceControl({ value, label, onChange }) {
   </div>
 }
 
-export default function VideoStudio({ active, boardId, transfer, onTransfer, onDirtyChange }) {
+export default function VideoStudio({ active, boardId, transfer, onTransfer, onDirtyChange, modelRequest, onModelChoice, onAskScene }) {
   const endpoint = '/api/video-studio/' + boardId
   const [saved, setSaved] = useState(null)
   const [draft, setDraft] = useState(null)
@@ -144,6 +144,14 @@ export default function VideoStudio({ active, boardId, transfer, onTransfer, onD
   useEffect(() => {
     if (!draft || loading || !transfer || transfer.boardId !== boardId || appliedTransfer.current === transfer.id) return
     appliedTransfer.current = transfer.id
+    if (transfer.kind === 'edit-scene') {
+      const current = draft.scenes.find(item => item.id === sceneId) || draft.scenes[0]
+      if (!current) { onTransfer(transfer, false, 'empty'); return }
+      setDraft(previous => ({ ...previous, scenes: previous.scenes.map(item => item.id === current.id
+        ? { ...item, direction: transfer.text } : item) }))
+      onTransfer(transfer, true)
+      return
+    }
     if (draft.scenes.length >= sceneLimit) {
       onTransfer(transfer, false)
       return
@@ -159,7 +167,11 @@ export default function VideoStudio({ active, boardId, transfer, onTransfer, onD
       }).catch(cause => setError(cause.message))
     }
     onTransfer(transfer, true)
-  }, [boardId, draft, loading, transfer, onTransfer])
+  }, [boardId, draft, loading, transfer, onTransfer, sceneId])
+
+  useEffect(() => {
+    if (active && draft && !draft.scenes.length && modelRequest) onModelChoice(modelRequest, null, 'empty')
+  }, [active, draft, modelRequest, onModelChoice])
 
   if (loading) return <p className="video-studio" role="status">Opening storyboard…</p>
   if (!draft) return <section className="video-studio">
@@ -192,7 +204,7 @@ export default function VideoStudio({ active, boardId, transfer, onTransfer, onD
 
   return <section className="video-studio" aria-labelledby="video-title">
     <header className="video-heading">
-      <div><h2 id="video-title">Video Studio</h2><p>{draft.scenes.length} {draft.scenes.length === 1 ? 'scene' : 'scenes'} · {duration} sec</p></div>
+      <div><h2 id="video-title">Storyboard</h2><p>{draft.scenes.length} {draft.scenes.length === 1 ? 'scene' : 'scenes'} · {duration} sec</p></div>
       <div className="video-save">
         <span role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</span>
         <button type="button" className="video-button primary" disabled={!dirty || saving} onClick={save}><Save size={15} />Save storyboard</button>
@@ -292,10 +304,14 @@ export default function VideoStudio({ active, boardId, transfer, onTransfer, onD
           </label>
         </header>
         {scene ? <VideoRender key={scene.id} active={active} boardId={boardId} scene={scene} ratio={draft.ratio}
-          revision={saved.revision} dirty={dirty || saving} hasPrevious={sceneNumber > 1} imageCount={imageCount} batchRefresh={batchRefresh} /> :
+          revision={saved.revision} dirty={dirty || saving} hasPrevious={sceneNumber > 1} imageCount={imageCount} batchRefresh={batchRefresh}
+          modelRequest={modelRequest} onModelChoice={onModelChoice} /> :
           <div className="video-frame" data-ratio={draft.ratio}>
             <div className="video-frame-empty"><Film size={28} /><span>Add a scene to start your storyboard</span></div>
           </div>}
+        {scene?.direction.trim() && <button type="button" className="video-button" onClick={() => onAskScene(scene, draft.ratio)}>
+          <MessageSquare size={15}/>Ask about this scene
+        </button>}
         {scene?.cast.length > 0 && <ul className="video-cast-preview" aria-label="Scene character references">
           {draft.characters.filter(item => scene.cast.includes(item.id)).map(item => <li key={item.id}>
             {item.reference ? <img src={item.reference} alt="" /> : <UsersRound size={18} />}

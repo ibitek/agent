@@ -154,3 +154,27 @@ def test_image_generation_cannot_overwrite_newer_project_revision(client, monkey
     assert response.json()["message"]["generated_images"]
     assert store.get_json("thread-head", thread) == newer
     assert len(store.history(10)) == 1 and len(calls) == 1
+
+
+def test_spend_cap_stops_chat_image_requests_before_the_paid_provider(client, monkeypatch):
+    calls = install_provider(monkeypatch)
+    login(client)
+    body = {"request_id": "7" * 32, "message": "Wygeneruj obraz kawiarni.", "model_budget_usd": 0.15}
+    chat = client.post("/api/assistant", json=body)
+    assert chat.status_code == 200, chat.text
+    message = chat.json()["message"]
+    assert message["kind"] == "reply" and message["local_response"] and message["cost_record"] is None
+    assert "generated_images" not in message and "limit" in message["content"]
+    assert client.post("/api/assistant", json=body).json() == chat.json()  # retry replays, still free
+    studio = client.post("/api/assistant", json={"request_id": "8" * 32, "message": "Kawiarnia", "model_budget_usd": 0.15,
+                                                 "image_options": {"variants": 1, "save_to_project": False}})
+    assert studio.status_code == 422
+    assert calls == [] and Store().get_json("chat-cost", "7" * 32) is None
+
+
+def test_chat_image_request_without_a_cap_still_generates_once(client, monkeypatch):
+    calls = install_provider(monkeypatch)
+    login(client)
+    chat = client.post("/api/assistant", json={"request_id": "9" * 32, "message": "Wygeneruj obraz kawiarni.", "model_budget_usd": None})
+    assert chat.status_code == 200, chat.text
+    assert chat.json()["message"]["kind"] == "image" and len(calls) == 1

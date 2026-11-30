@@ -5,6 +5,7 @@ import json
 import re
 import time
 import unicodedata
+import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException
@@ -226,12 +227,50 @@ def files_for(store, conversation):
     return store.project(conversation.get('project_id') or 'default')
 
 
+def adopt_created_task(store, value, request_id, fingerprint, task_id):
+    """Finish a request whose run was created before an interruption.
+
+    No model is called and no task is created: the reply points at the
+    existing run, and the conversation is repaired once, idempotently.
+    """
+    from .app import task_row
+    if store.get(task_id) is None:
+        # Interrupted before the run existed. Routing may already have been paid,
+        # so nothing is repeated automatically.
+        raise HTTPException(409, "This message was already submitted. It will not be charged again automatically.")
+    task = task_row(store, task_id)
+    conversation = get_conversation(store, value)
+    message_id = request_id + "-reply"
+    message = next((item for item in conversation["messages"] if item.get("id") == message_id), None)
+    if message is None:
+        polish = polish_context(conversation["messages"])
+        message = {"id": message_id, "role": "assistant", "kind": "verify" if task.get("operation") == "verify" else "execute",
+                   "content": "To zadanie zostało już utworzone. Pokazuję jego postęp, bez ponownego uruchamiania." if polish else
+                   "This run was already created. Showing its progress without starting it again.",
+                   "confirmation": None, "task_id": task_id, "inspection": [],
+                   "cost_record": store.get_json("chat-cost", request_id), "local_response": False, "created_at": time.time()}
+        conversation["messages"].append(message)
+    conversation["last_task_id"] = task_id
+    conversation.pop("pending_action", None)
+    conversation["updated_at"] = time.time()
+    store.put_json("conversation", value, conversation)
+    store.call("ZADD", store.key("conversations"), conversation["updated_at"], value)
+    reply = {"conversation_id": value, "message": message,
+             "task": {"id": task_id, "status": task["status"], "run_required": task["status"] == "queued"}}
+    store.put_json("assistant-request", request_id, {"fingerprint": fingerprint, "reply": reply, "state": "complete", "task_id": task_id})
+    return reply
+
+
 @router.post("/assistant")
 async def send(body: Send):
-    from .app import Task, create_task, tasks_ready
+    from .app import Task, create_task_with_id, tasks_ready
     image_options = body.image_options or requested_images(body.message)
-    if image_options and body.model_budget_usd is not None:
+    # Images are priced per generated image and cannot be held to a text-model cap. A studio
+    # request under a cap is malformed; a chat request under a cap gets a free local reply
+    # below. Neither may reach the paid image provider while a spending limit is set.
+    if body.image_options is not None and body.model_budget_usd is not None:
         raise HTTPException(422, "Image generation uses pay-as-you-go pricing and cannot run under a text-model budget.")
+    image_blocked_by_cap = bool(image_options) and body.model_budget_usd is not None
     try:
         if body.images and image_options is None:
             require_vision(resolve_model(body.model_id), body.images)
@@ -249,7 +288,8 @@ async def send(body: Send):
             raise HTTPException(409, "This request identifier belongs to another message.")
         if cached.get("reply"):
             return cached["reply"]
-        raise HTTPException(409, "This message was already submitted. It will not be charged again automatically.")
+        if not cached.get("task_id"):
+            raise HTTPException(409, "This message was already submitted. It will not be charged again automatically.")
     lock = store.key("conversation-lock", value)
     if not store.call("SET", lock, body.request_id, "NX", "EX", 260):
         raise HTTPException(409, "A message in this conversation is still being processed.")
@@ -260,6 +300,9 @@ async def send(body: Send):
         if cached:
             if cached.get("fingerprint") == fingerprint and cached.get("reply"):
                 return cached["reply"]
+            if cached.get("fingerprint") == fingerprint and cached.get("task_id"):
+                # Interrupted after the run was created: adopt it, never create or pay again.
+                return adopt_created_task(store, value, body.request_id, fingerprint, cached["task_id"])
             raise HTTPException(409, "This message was already submitted.")
         conversation = get_conversation(store, value) if body.conversation_id else {"id": value, "title": body.message[:80], "messages": [], "last_task_id": body.parent_task_id, "project_id": value}
         if len(conversation["messages"]) >= 100:
@@ -290,7 +333,15 @@ async def send(body: Send):
         search_command = re.fullmatch(r"/search(?:\s+([\s\S]*))?", body.message.strip(), re.I)
         search_sources = []
         retry = bool(last_task and last_task['status'] in {'failed','paused'} and re.fullmatch(r'(?:try again|retry|resume|continue|kontynuuj|wznow|wznów|sprobuj jeszcze raz|spróbuj jeszcze raz)[.! ]*', body.message.casefold().strip()))
-        if image_options:
+        if image_blocked_by_cap:
+            action = {"action": "reply", "text": (
+                "Nie wygenerowałam obrazu, bo ustawiony jest limit wydatków, a obrazy są rozliczane osobno za każdą sztukę. "
+                "Ustaw limit na Unlimited albo otwórz zakładkę Images. Nie wywołano żadnego modelu, koszt $0."
+            ) if polish else (
+                "I didn't generate the image because a spending limit is set, and images are billed per image outside that limit. "
+                "Set the limit to Unlimited or open the Images tab. No model was called, cost $0."
+            )}
+        elif image_options:
             destination = check_image_destination(
                 store, last_task, image_options.variants, body.request_id
             ) if image_options.save_to_project else None
@@ -499,7 +550,11 @@ async def send(body: Send):
                     if not prior or prior['status'] not in {'failed', 'cancelled'}:
                         break
                     parent_id = prior.get('parent_id')
-                created = create_task(Task(images=body.images, project_id=conversation.get("project_id"), runtime=runtime, operation="verify" if kind == "verify" else "edit", task=instruction, parent_id=parent_id, model_id=task_model, model_budget_usd=None if remaining is None else float(remaining)))
+                # Reserve the run id in the request record BEFORE the run exists: if anything
+                # below is interrupted, a retry adopts this run instead of creating another one.
+                reserved = uuid.uuid4().hex
+                store.put_json("assistant-request", body.request_id, {"fingerprint": fingerprint, "state": "pending", "task_id": reserved})
+                created = create_task_with_id(Task(images=body.images, project_id=conversation.get("project_id"), runtime=runtime, operation="verify" if kind == "verify" else "edit", task=instruction, parent_id=parent_id, model_id=task_model, model_budget_usd=None if remaining is None else float(remaining)), reserved)
                 if route_cost is not None:
                     store.fields(created['id'], request_quota_reserved=True)
                 conversation["last_task_id"] = created["id"]
