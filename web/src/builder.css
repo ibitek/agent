@@ -20,3 +20,6 @@
 @media(max-width:620px){.builder-layout .chat-column,.builder-layout .workbench.with-preview .chat-column{width:100%;max-width:none;min-width:0;flex:1}.builder-layout .workbench-panel{position:absolute;inset:56px 0 0;z-index:20;display:none}.builder-layout.preview-focused .workbench-panel{display:flex}.builder-layout .chat-main .topbar{padding:0 9px}.builder-layout .topbar-title{font-size:10px;gap:6px}.builder-layout .top-actions{gap:3px}.builder-layout .workspace-toggle{display:flex}.builder-layout .chat-welcome{padding-top:30px}.builder-layout .project-files nav{width:125px}.builder-layout .workspace-panel-header>div>button{font-size:10px;padding:7px}.builder-layout .project-files pre{font-size:10px}.preview-address{min-width:60px}}
 
 .builder-layout .result-card{background:var(--panel);border-color:var(--line)}.builder-layout .result-card.success{background:var(--success-soft);border-color:var(--line)}.builder-layout .result-card strong{color:var(--text)}.builder-layout .result-card p{color:var(--muted)}.builder-layout .result-icon,.builder-layout .result-icon.success{background:var(--surface);color:var(--success)}
+
+.topbar-brand{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.topbar-brand img{flex:none}
