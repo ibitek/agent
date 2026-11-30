@@ -1040,6 +1040,7 @@ dev = [
     { name = "fakeredis", extra = ["lua"] },
     { name = "httpx" },
     { name = "pytest" },
+    { name = "redis" },
 ]
 web = [
     { name = "fastapi" },
@@ -1058,6 +1059,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = "==0.28.1" },
     { name = "openjarvis", git = "https://github.com/open-jarvis/OpenJarvis.git?rev=68d4290663984508db94a6a59ade45c2b17859ed" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "redis", marker = "extra == 'dev'", specifier = "==8.1.0" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.54.0" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'web'", specifier = ">=0.30,<1" },
     { name = "vercel", specifier = "==0.12.2" },
