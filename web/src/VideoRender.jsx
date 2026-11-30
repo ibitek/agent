@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Film, Play, RefreshCw } from 'lucide-react'
 import { getJSON } from './api.js'
+import { bestVideoModel } from './videoModel.js'
 
 const activeStates = ['starting', 'pending', 'unconfirmed']
 const pollingStates = ['starting', 'pending']
@@ -9,11 +10,11 @@ const currency = new Intl.NumberFormat('en-US', {
 })
 const asUSD = value => currency.format(Number(value))
 
-export default function VideoRender({ active, boardId, scene, ratio, revision, dirty, hasPrevious, imageCount, batchRefresh }) {
+export default function VideoRender({ active, boardId, scene, ratio, revision, dirty, hasPrevious, imageCount, batchRefresh, modelRequest, onModelChoice }) {
   const endpoint = '/api/video-studio/' + boardId + '/scenes/' + scene.id + '/render'
   const [catalog, setCatalog] = useState(null)
   const [modelId, setModelId] = useState('')
-  const [resolution, setResolution] = useState('480p')
+  const [requestedResolution, setResolution] = useState('480p')
   const [includePrevious, setIncludePrevious] = useState(true)
   const [render, setRender] = useState(null)
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -63,9 +64,28 @@ export default function VideoRender({ active, boardId, scene, ratio, revision, d
     return () => { controller.abort(); clearTimeout(timer) }
   }, [active, endpoint, pollVersion, batchRefresh])
 
-  const model = catalog?.models.find(item => item.id === modelId) ||
-    catalog?.models.find(item => (item.supports_multiple_images || imageCount <= 1) &&
-      item.ratios.includes(ratio) && item.durations.includes(scene.duration)) || catalog?.models[0]
+  const requirements = { ratio, duration: scene.duration, imageCount, resolution: requestedResolution }
+  const recommendation = bestVideoModel(catalog?.models || [], requirements, true)
+  const manualModel = catalog?.models.find(item => item.id === modelId)
+  const model = manualModel || recommendation?.model
+  const resolution = manualModel
+    ? (manualModel.rates[requestedResolution] ? requestedResolution : Object.keys(manualModel.rates)[0])
+    : (recommendation?.resolution || requestedResolution)
+
+  useEffect(() => {
+    if (!modelRequest || !catalog || !active) return
+    const choice = bestVideoModel(catalog.models, {
+      ratio, duration: scene.duration, imageCount, resolution: modelRequest.resolution || '480p',
+    }, !modelRequest.resolution)
+    if (choice && catalog.connected) {
+      setModelId('')
+      setResolution(choice.resolution)
+      onModelChoice(modelRequest, choice)
+    } else {
+      onModelChoice(modelRequest, null, catalog.connected ? 'incompatible' : 'disconnected')
+    }
+  }, [active, catalog, imageCount, modelRequest, onModelChoice, ratio, scene.duration])
+
   const supported = model?.ratios.includes(ratio) && model.durations.includes(scene.duration)
   const supportsInput = model && (model.supports_multiple_images || imageCount <= 1)
   const outputRate = Number(model?.rates[resolution] || 0)
@@ -128,16 +148,24 @@ export default function VideoRender({ active, boardId, scene, ratio, revision, d
       </div>
       {model && <div className="video-render-settings">
         <label className="video-field">Model
-          <select value={model.id} disabled={submitting || activeRender} onChange={event => setModelId(event.target.value)}>
+          <select value={manualModel?.id || ''} disabled={submitting || activeRender} onChange={event => setModelId(event.target.value)}>
+            <option value="">Auto · best value</option>
             {catalog.models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
         <label className="video-field">Resolution
           <select value={resolution} disabled={submitting || activeRender} onChange={event => setResolution(event.target.value)}>
-            {Object.keys(model.rates).map(item => <option key={item} value={item}>{item}</option>)}
+            {(manualModel ? Object.keys(model.rates) : ['480p', '720p', '1080p'].filter(size =>
+              bestVideoModel(catalog.models, { ...requirements, resolution: size }))).map(item =>
+              <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
       </div>}
+      {!manualModel && recommendation && <p className="video-model-recommendation">
+        <strong>{recommendation.model.label}</strong> · {recommendation.resolution} · {asUSD(recommendation.estimate)}
+        <span>Lowest estimate for the scene's duration, format and references at this resolution.</span>
+      </p>}
+      {catalog?.connected && !recommendation && !manualModel && <p>No renderer fits this duration, format and reference count. Edit the scene settings to get a quote.</p>}
       {hasPrevious && <label className="video-continuity">
         <input type="checkbox" checked={includePrevious} disabled={submitting || activeRender}
           onChange={event => setIncludePrevious(event.target.checked)} />Include previous scene description
@@ -163,6 +191,11 @@ export default function VideoRender({ active, boardId, scene, ratio, revision, d
           Open hosted MP4<ArrowUpRight size={14} />
         </a>}
       </div>}
+      {catalog && !model && catalog.models.length > 0 && <label className="video-field">Model
+        <select value="" onChange={event => setModelId(event.target.value)}><option value="">Auto · best value</option>
+          {catalog.models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>}
       {statusError && <p role="alert">{statusError}</p>}
       {error && <p role="alert">{error}</p>}
       <button type="submit" className="video-button primary"
