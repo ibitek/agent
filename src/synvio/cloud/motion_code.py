@@ -332,7 +332,12 @@ def follows_contract(code, engine):
     return "export function render" in code and "export function setup" in code
 
 
-def parse(content, engine="canvas"):
+CUT_OFF = "The model ran out of output space before the animation was finished. Nothing was applied; try again or simplify the request."
+
+
+def parse(content, engine="canvas", finish_reason=None):
+    if finish_reason == "length":
+        raise HTTPException(502, CUT_OFF)  # some routes repair cut-off JSON, so a truncated module can still parse
     try:
         data = json.loads(content)
     except (TypeError, ValueError):
@@ -340,6 +345,8 @@ def parse(content, engine="canvas"):
     code = data.get("code") if isinstance(data, dict) else None
     if not follows_contract(code, engine):
         raise HTTPException(502, "The model's code does not follow the motion contract. Nothing was applied; try again.")
+    if not code.rstrip().endswith(("}", ";")):
+        raise HTTPException(502, CUT_OFF)
     return {"title": str(data.get("title") or "Motion")[:80], "summary": str(data.get("summary") or "")[:300], "code": code}
 
 
@@ -396,7 +403,7 @@ async def draft(body: Draft):
         if getattr(exc, "releases_reservation", False):
             raise HTTPException(402, str(exc)) from None
         raise
-    reply = {**parse(result.get("content"), engine), "engine": engine, "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
+    reply = {**parse(result.get("content"), engine, result.get("finish_reason")), "engine": engine, "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
              "cost_usd": cost.get("service_estimated_cost_usd"), "saw_reference": can_see, "direction": direction}
     # The chat conversation is the durable history; a short lock keeps a parallel chat reply from overwriting it.
     lock = store.key("conversation-lock", body.conversation_id or body.request_id)

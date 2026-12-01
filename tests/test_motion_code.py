@@ -192,3 +192,15 @@ def test_a_chosen_engine_wins_and_its_contract_is_checked(client, composed):
     reply = client.post("/api/motion/draft", json=body(request_id="a" * 32, engine="remotion", previous_code=COMPOSITION_MODULE, error="x is not defined"))
     assert reply.status_code == 200 and reply.json()["engine"] == "remotion"
     assert client.post("/api/motion/draft", json=body(request_id="b" * 32, engine="flash")).status_code == 422
+
+
+def test_cut_off_output_is_refused_even_when_the_json_was_repaired():
+    from fastapi import HTTPException
+    from synvio.cloud.motion_code import parse
+    whole = json.dumps({"title": "Bar", "code": MODULE})
+    cut = json.dumps({"title": "Bar", "code": MODULE.rstrip()[:-3]})  # a route "healed" the JSON around cut-off code
+    assert parse(whole, "canvas", "stop")["code"] == MODULE
+    for content, reason in ((whole, "length"), (cut, None)):
+        with pytest.raises(HTTPException) as caught:
+            parse(content, "canvas", reason)
+        assert caught.value.status_code == 502
