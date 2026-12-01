@@ -40,6 +40,24 @@ CAP_LABELS = {"tools": "Tool use", "json": "Structured output", "vision": "Image
               "web_search": "Web search", "files": "Files", "caching": "Prompt caching", "open_weights": "Open weights"}
 
 
+_scores_memo = {"at": 0.0, "value": {}}
+
+
+def evaluated_scores():
+    """Ratings from the owner's own evaluation runs (Redis), cached for a minute."""
+    import time
+    if time.monotonic() - _scores_memo["at"] < 60:
+        return _scores_memo["value"]
+    value = {}
+    try:
+        from .store import Store, ready
+        value = (Store().get_json("model-scores", "all") or {}) if ready() else {}
+    except Exception:
+        pass
+    _scores_memo.update(at=time.monotonic(), value=value)
+    return value
+
+
 def candidate_ids():
     return {model for mode in PROFILES["modes"].values() for models in mode["roles"].values() for model in models}
 
@@ -107,7 +125,7 @@ def card(model):
     info = model_router.summary(model)
     if not info:
         return None
-    scores = SCORES["scores"].get(model) or {}
+    scores = {**(SCORES["scores"].get(model) or {}), **(evaluated_scores().get(model) or {})}
     best = max(scores.items(), key=lambda pair: pair[1]["score"]) if scores else None
     routes = []
     for row in info["routes"]:

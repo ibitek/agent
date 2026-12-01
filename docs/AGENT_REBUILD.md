@@ -52,8 +52,13 @@ Jeden rdzeń agenta, niezależny od dostawcy: każdy model z Vercel AI Gateway /
 - `researcher`: jedno wyszukiwanie w sieci (istniejący silnik web research, `gpt-4o-mini` przez OpenAI lub gateway) z cytowanymi źródłami, z wycinkiem budżetu (do 25% pozostałego, max 0,05 USD kosztu dostawcy).
 - Koszt podagentów jest w tym samym rekordzie kosztów zadania (`allow_model`, `absorb`), widoczny w Live jako `delegate <rola>`.
 
-## Etap E — przejście i porządki
+## Etap E — oceny i przejście (narzędzia gotowe, przebieg czeka na środki)
 
-- Porównanie Kaelia Agent vs Codex na zestawie zadań (sekcja 11 projektu routingu): koszt, czas, jakość.
-- Gdy agent jest lepszy lub równy: domyślny builder = agent; `web-builder` i `openjarvis-dev` do wycofania; Codex zostaje jako opcja.
-- Streaming odpowiedzi i kroków do Live; wznawianie z pełnym stanem rozmowy (dziś: od zapisanych plików).
+- Zestaw 8 zadań (`evals/suite.json`): nowa strona, mała edycja wizualna, poprawka błędu, dostępność formularza, tryb ciemny, interaktywna tabela, aplikacja React, zmiana w repozytorium Python z testami. Szybki zestaw: 4 zadania.
+- Kryteria deterministyczne na zapisanych plikach i raporcie (istnienie pliku, treść, wyrażenia, liczba wystąpień, sukces, weryfikacja w sandboksie), z wagami; wynik 0–10. Stan wyjściowy każdego zadania daje < 7 pkt (test), poprawne rozwiązanie 10. To nie jest ocena estetyki — tę mogą dołożyć zrzuty i recenzent.
+- `POST /api/evals` (najpierw pokazuje maksymalny koszt, start po potwierdzeniu), `POST /api/evals/{id}/advance` (otwarta strona uruchamia kolejne zadanie, gdy poprzednie się skończy — workspace jest jeden), `POST /api/evals/{id}/stop`. Każde zadanie to zwykły task z twardym budżetem (do 3 USD), więc obowiązują limity i dzienny limit konta. Projekty ocen są usuwane z listy projektów.
+- Zakładka **Evaluations**: porównanie ostatniego przebiegu Codex vs Kaelia Agent (wynik, odsetek sukcesów, średni koszt i czas), tabela zadań z kryteriami.
+- Przebieg Kaelia Agent (≥3 zadania) zapisuje ocenę modelu w roli Coding — pojawia się na karcie modelu jako „x/10” (wcześniej „Not rated”).
+
+### Decyzja o domyślnym builderze
+Po przebiegach obu builderów na pełnym zestawie: jeśli Kaelia Agent ma wynik ≥ Codex przy niższym koszcie — domyślny builder = agent, `web-builder` i `openjarvis-dev` do wycofania, Codex jako opcja. Do tego czasu domyślny pozostaje Codex.

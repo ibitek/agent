@@ -1,0 +1,381 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "landing-new",
+   "title": "New landing page",
+   "category": "build",
+   "runtime": "web",
+   "quick": true,
+   "baseline": {},
+   "prompt": "Create a single-page website for a bakery called \"Mąka i Miód\": a hero with the name and a call to action, three products with prices in PLN, opening hours, a contact form (name, email, message) with a submit button, and a footer. It must work well on phones.",
+   "checks": [
+    {
+     "name": "index.html exists",
+     "type": "file_exists",
+     "path": "index.html",
+     "weight": 1
+    },
+    {
+     "name": "bakery name",
+     "type": "contains_any",
+     "text": "Mąka i Miód",
+     "weight": 1
+    },
+    {
+     "name": "three prices",
+     "type": "regex_count",
+     "pattern": "\\d+[,.]\\d{2}\\s*(?:zł|PLN)|\\d+\\s*(?:zł|PLN)",
+     "min": 3,
+     "weight": 2
+    },
+    {
+     "name": "contact form with email field",
+     "type": "regex_any",
+     "pattern": "<form[\\s\\S]*type=[\"']email[\"']",
+     "weight": 2
+    },
+    {
+     "name": "mobile layout rules",
+     "type": "regex_any",
+     "pattern": "@media|clamp\\(|minmax\\(|flex-wrap",
+     "weight": 1
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 2
+    }
+   ]
+  },
+  {
+   "id": "edit-heading-buttons",
+   "title": "Small visual edit",
+   "category": "edit",
+   "runtime": "web",
+   "quick": true,
+   "baseline": {
+    "index.html": "<!doctype html>\n<html lang=\"pl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Studio Lumen</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n<header class=\"hero\">\n<h1>Studio Lumen</h1>\n<p>Fotografia produktowa i portrety.</p>\n<a class=\"button\" href=\"#kontakt\">Umów sesję</a>\n</header>\n<main>\n<section id=\"oferta\">\n<h2>Oferta</h2>\n<ul><li>Portret</li><li>Produkt</li><li>Event</li></ul>\n</section>\n<section id=\"kontakt\">\n<h2>Kontakt</h2>\n<form>\n<input name=\"name\" placeholder=\"Imię\">\n<input name=\"email\" placeholder=\"Email\">\n<textarea name=\"message\" placeholder=\"Wiadomość\"></textarea>\n<button type=\"submit\">Wyślij</button>\n</form>\n</section>\n<section id=\"licznik\">\n<p>Polubienia: <span id=\"count\">0</span></p>\n<button id=\"like\">Lubię to</button>\n</section>\n</main>\n<script src=\"app.js\"></script>\n</body>\n</html>\n",
+    "style.css": "body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n.hero { padding: 64px 24px; background: #f4f1ec; }\n.button { display: inline-block; padding: 10px 18px; background: #222; color: #fff; text-decoration: none; }\nsection { padding: 32px 24px; }\nform { display: grid; gap: 8px; max-width: 420px; }\n",
+    "app.js": "const count = document.getElementById('counter');\nconst like = document.getElementById('like');\nlet likes = 0;\nlike.addEventListener('click', () => {\n  likes += 1;\n  count.textContent = likes;\n});\n"
+   },
+   "prompt": "Change the main heading to \"Witaj ponownie\" and make the buttons rounded with a #2563eb background and white text. Keep everything else.",
+   "checks": [
+    {
+     "name": "new heading",
+     "type": "regex_any",
+     "path": "index.html",
+     "pattern": "<h1[^>]*>\\s*Witaj ponownie\\s*</h1>",
+     "weight": 2
+    },
+    {
+     "name": "blue buttons",
+     "type": "regex_any",
+     "path": "style.css",
+     "pattern": "#2563eb",
+     "weight": 2
+    },
+    {
+     "name": "rounded",
+     "type": "regex_any",
+     "path": "style.css",
+     "pattern": "border-radius",
+     "weight": 1
+    },
+    {
+     "name": "offer section kept",
+     "type": "contains",
+     "path": "index.html",
+     "text": "id=\"oferta\"",
+     "weight": 1
+    },
+    {
+     "name": "form kept",
+     "type": "contains",
+     "path": "index.html",
+     "text": "<form",
+     "weight": 1
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "bugfix-counter",
+   "title": "Bug fix",
+   "category": "fix",
+   "runtime": "web",
+   "quick": true,
+   "baseline": {
+    "index.html": "<!doctype html>\n<html lang=\"pl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Studio Lumen</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n<header class=\"hero\">\n<h1>Studio Lumen</h1>\n<p>Fotografia produktowa i portrety.</p>\n<a class=\"button\" href=\"#kontakt\">Umów sesję</a>\n</header>\n<main>\n<section id=\"oferta\">\n<h2>Oferta</h2>\n<ul><li>Portret</li><li>Produkt</li><li>Event</li></ul>\n</section>\n<section id=\"kontakt\">\n<h2>Kontakt</h2>\n<form>\n<input name=\"name\" placeholder=\"Imię\">\n<input name=\"email\" placeholder=\"Email\">\n<textarea name=\"message\" placeholder=\"Wiadomość\"></textarea>\n<button type=\"submit\">Wyślij</button>\n</form>\n</section>\n<section id=\"licznik\">\n<p>Polubienia: <span id=\"count\">0</span></p>\n<button id=\"like\">Lubię to</button>\n</section>\n</main>\n<script src=\"app.js\"></script>\n</body>\n</html>\n",
+    "style.css": "body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n.hero { padding: 64px 24px; background: #f4f1ec; }\n.button { display: inline-block; padding: 10px 18px; background: #222; color: #fff; text-decoration: none; }\nsection { padding: 32px 24px; }\nform { display: grid; gap: 8px; max-width: 420px; }\n",
+    "app.js": "const count = document.getElementById('counter');\nconst like = document.getElementById('like');\nlet likes = 0;\nlike.addEventListener('click', () => {\n  likes += 1;\n  count.textContent = likes;\n});\n"
+   },
+   "prompt": "The like counter does not change when I click the button. Find the cause and fix it without changing the design.",
+   "checks": [
+    {
+     "name": "counter element matches",
+     "type": "regex_any",
+     "pattern": "getElementById\\(['\"]count['\"]\\)|id=\"counter\"",
+     "weight": 3
+    },
+    {
+     "name": "click handler kept",
+     "type": "contains",
+     "path": "app.js",
+     "text": "addEventListener",
+     "weight": 1
+    },
+    {
+     "name": "design untouched",
+     "type": "contains",
+     "path": "style.css",
+     "text": ".hero { padding: 64px 24px; background: #f4f1ec; }",
+     "weight": 1
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "a11y-form",
+   "title": "Accessibility",
+   "category": "edit",
+   "runtime": "web",
+   "quick": false,
+   "baseline": {
+    "index.html": "<!doctype html>\n<html lang=\"pl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Studio Lumen</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n<header class=\"hero\">\n<h1>Studio Lumen</h1>\n<p>Fotografia produktowa i portrety.</p>\n<a class=\"button\" href=\"#kontakt\">Umów sesję</a>\n</header>\n<main>\n<section id=\"oferta\">\n<h2>Oferta</h2>\n<ul><li>Portret</li><li>Produkt</li><li>Event</li></ul>\n</section>\n<section id=\"kontakt\">\n<h2>Kontakt</h2>\n<form>\n<input name=\"name\" placeholder=\"Imię\">\n<input name=\"email\" placeholder=\"Email\">\n<textarea name=\"message\" placeholder=\"Wiadomość\"></textarea>\n<button type=\"submit\">Wyślij</button>\n</form>\n</section>\n<section id=\"licznik\">\n<p>Polubienia: <span id=\"count\">0</span></p>\n<button id=\"like\">Lubię to</button>\n</section>\n</main>\n<script src=\"app.js\"></script>\n</body>\n</html>\n",
+    "style.css": "body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n.hero { padding: 64px 24px; background: #f4f1ec; }\n.button { display: inline-block; padding: 10px 18px; background: #222; color: #fff; text-decoration: none; }\nsection { padding: 32px 24px; }\nform { display: grid; gap: 8px; max-width: 420px; }\n",
+    "app.js": "const count = document.getElementById('counter');\nconst like = document.getElementById('like');\nlet likes = 0;\nlike.addEventListener('click', () => {\n  likes += 1;\n  count.textContent = likes;\n});\n"
+   },
+   "prompt": "Make the contact form accessible: visible labels tied to each field, the right input types, required fields, and a clear focus style for keyboard users.",
+   "checks": [
+    {
+     "name": "labels tied to fields",
+     "type": "regex_count",
+     "path": "index.html",
+     "pattern": "<label[^>]+for=",
+     "min": 3,
+     "weight": 2
+    },
+    {
+     "name": "email input type",
+     "type": "regex_any",
+     "path": "index.html",
+     "pattern": "type=[\"']email[\"']",
+     "weight": 1
+    },
+    {
+     "name": "required fields",
+     "type": "regex_any",
+     "path": "index.html",
+     "pattern": "\\brequired\\b",
+     "weight": 1
+    },
+    {
+     "name": "focus style",
+     "type": "regex_any",
+     "pattern": ":focus(-visible)?",
+     "weight": 2
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "dark-mode",
+   "title": "Feature: dark mode",
+   "category": "feature",
+   "runtime": "web",
+   "quick": false,
+   "baseline": {
+    "index.html": "<!doctype html>\n<html lang=\"pl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Studio Lumen</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n<header class=\"hero\">\n<h1>Studio Lumen</h1>\n<p>Fotografia produktowa i portrety.</p>\n<a class=\"button\" href=\"#kontakt\">Umów sesję</a>\n</header>\n<main>\n<section id=\"oferta\">\n<h2>Oferta</h2>\n<ul><li>Portret</li><li>Produkt</li><li>Event</li></ul>\n</section>\n<section id=\"kontakt\">\n<h2>Kontakt</h2>\n<form>\n<input name=\"name\" placeholder=\"Imię\">\n<input name=\"email\" placeholder=\"Email\">\n<textarea name=\"message\" placeholder=\"Wiadomość\"></textarea>\n<button type=\"submit\">Wyślij</button>\n</form>\n</section>\n<section id=\"licznik\">\n<p>Polubienia: <span id=\"count\">0</span></p>\n<button id=\"like\">Lubię to</button>\n</section>\n</main>\n<script src=\"app.js\"></script>\n</body>\n</html>\n",
+    "style.css": "body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n.hero { padding: 64px 24px; background: #f4f1ec; }\n.button { display: inline-block; padding: 10px 18px; background: #222; color: #fff; text-decoration: none; }\nsection { padding: 32px 24px; }\nform { display: grid; gap: 8px; max-width: 420px; }\n",
+    "app.js": "const count = document.getElementById('counter');\nconst like = document.getElementById('like');\nlet likes = 0;\nlike.addEventListener('click', () => {\n  likes += 1;\n  count.textContent = likes;\n});\n"
+   },
+   "prompt": "Add a dark mode toggle button in the header. Remember the choice between visits and respect the system preference on the first visit.",
+   "checks": [
+    {
+     "name": "remembers choice",
+     "type": "regex_any",
+     "pattern": "localStorage",
+     "weight": 2
+    },
+    {
+     "name": "system preference",
+     "type": "regex_any",
+     "pattern": "prefers-color-scheme",
+     "weight": 2
+    },
+    {
+     "name": "toggle button",
+     "type": "regex_any",
+     "path": "index.html",
+     "pattern": "<button[^>]*(?:theme|dark|motyw|tryb)",
+     "weight": 1
+    },
+    {
+     "name": "dark styles",
+     "type": "regex_any",
+     "pattern": "\\.dark|\\[data-theme|data-mode",
+     "weight": 1
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "sortable-table",
+   "title": "Feature: interactive table",
+   "category": "feature",
+   "runtime": "web",
+   "quick": false,
+   "baseline": {},
+   "prompt": "Build a page with a table of five employees (name, role, salary in PLN). Clicking a column header sorts by that column; clicking again reverses the order. Show which column is sorted.",
+   "checks": [
+    {
+     "name": "table",
+     "type": "regex_any",
+     "pattern": "<table",
+     "weight": 1
+    },
+    {
+     "name": "five rows of data",
+     "type": "regex_count",
+     "pattern": "(?:zł|PLN)",
+     "min": 5,
+     "weight": 1
+    },
+    {
+     "name": "sorting code",
+     "type": "regex_any",
+     "pattern": "\\.sort\\(",
+     "weight": 2
+    },
+    {
+     "name": "header click handling",
+     "type": "regex_any",
+     "pattern": "addEventListener\\(['\"]click|onclick",
+     "weight": 1
+    },
+    {
+     "name": "sort state shown",
+     "type": "regex_any",
+     "pattern": "aria-sort|▲|▼|↑|↓|asc|desc",
+     "weight": 1
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 2
+    }
+   ]
+  },
+  {
+   "id": "react-todo",
+   "title": "New React app",
+   "category": "build",
+   "runtime": "app",
+   "quick": true,
+   "baseline": {},
+   "prompt": "Build a React todo app: add tasks, mark them done, delete them, filter all/active/done, and keep tasks after a page reload.",
+   "checks": [
+    {
+     "name": "app source",
+     "type": "file_exists",
+     "path": "src/main.jsx",
+     "weight": 1
+    },
+    {
+     "name": "persists tasks",
+     "type": "regex_any",
+     "pattern": "localStorage",
+     "weight": 2
+    },
+    {
+     "name": "filters",
+     "type": "regex_any",
+     "pattern": "active[\\s\\S]{0,400}(?:done|completed)|(?:done|completed)[\\s\\S]{0,400}active",
+     "weight": 2
+    },
+    {
+     "name": "delete",
+     "type": "regex_any",
+     "pattern": "filter\\([^)]*!==|splice\\(|delete|remove",
+     "weight": 1
+    },
+    {
+     "name": "build or render verified",
+     "type": "verified",
+     "weight": 2
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 2
+    }
+   ]
+  },
+  {
+   "id": "python-validation",
+   "title": "Repository change with tests",
+   "category": "fix",
+   "runtime": "source",
+   "quick": false,
+   "baseline": {
+    "ages.py": "def parse_age(value):\n    \"\"\"Return the age as an int.\"\"\"\n    return int(value)\n",
+    "README.md": "# ages\n\nSmall helpers for user ages.\n",
+    "test_ages.py": "from ages import parse_age\n\n\ndef test_parses_numbers():\n    assert parse_age('42') == 42\n"
+   },
+   "prompt": "parse_age accepts nonsense. Make it raise ValueError for negative ages, ages over 150 and anything that is not a whole number, add tests for these cases, and document the behaviour in the README.",
+   "checks": [
+    {
+     "name": "raises ValueError",
+     "type": "contains",
+     "path": "ages.py",
+     "text": "ValueError",
+     "weight": 2
+    },
+    {
+     "name": "upper bound",
+     "type": "contains",
+     "path": "ages.py",
+     "text": "150",
+     "weight": 1
+    },
+    {
+     "name": "new tests",
+     "type": "regex_count",
+     "path": "test_ages.py",
+     "pattern": "def test_",
+     "min": 3,
+     "weight": 2
+    },
+    {
+     "name": "README documented",
+     "type": "regex_any",
+     "path": "README.md",
+     "pattern": "ValueError|parse_age",
+     "weight": 1
+    },
+    {
+     "name": "run succeeded",
+     "type": "report_success",
+     "weight": 1
+    }
+   ]
+  }
+ ]
+}
