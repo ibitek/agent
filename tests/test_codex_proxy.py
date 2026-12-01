@@ -160,7 +160,7 @@ def test_preflight_reloads_cost_under_the_inference_lock(monkeypatch):
         asyncio.run(proxy.response(ID,Request()))
     # 409 is final for the Codex CLI: a spending stop must never be retried like a rate limit.
     assert caught.value.status_code==409 and not store.lock
-    assert caught.value.detail.startswith('Stopped at your spending limit: $0.6370 used of $0.6500')
+    assert caught.value.detail.startswith('Stopped at your spending limit: $0.5880 used of $0.6000')
     assert 'No new model call was sent' in caught.value.detail and 'previous spending cap' not in caught.value.detail
     assert store.task['failure_kind']=='budget' and store.task['pause_message']==caught.value.detail
 

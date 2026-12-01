@@ -177,3 +177,19 @@ def test_projects_are_private(world):
     world["guest"].post("/api/tasks", json={"task": "Build a page", "runtime": "web"})
     owner = world["owner"].get("/api/projects").json()
     assert "Build a page" not in str(owner)
+
+
+def test_daily_spending_is_counted_per_workspace_in_customer_prices(world):
+    from decimal import Decimal
+    from synvio.cloud import spend
+    guest = use_workspace("u1a2b3c4d000040008000000000000002")
+    try:
+        spend.record(Decimal("1"), category="video")
+        assert spend.today() == Decimal("1.5")
+    finally:
+        reset_workspace(guest)
+    owner = use_workspace(OWNER)
+    try:
+        assert spend.today() == 0
+    finally:
+        reset_workspace(owner)

@@ -109,7 +109,7 @@ async def session_guard(request, call_next):
         proxy_request = request.method == "POST" and re.fullmatch(r"/api/codex-proxy/[a-f0-9]{32}/responses", request.url.path)
         render_reference = request.method in {"GET", "HEAD"} and re.fullmatch(r"/api/video-input/[a-f0-9]{48}", request.url.path)
         workspace = PUBLIC
-        if not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config", "/api/waitlist", "/api/legal/versions"}:
+        if not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config", "/api/waitlist", "/api/legal/versions", "/api/pricing"}:
             workspace = auth.require(request)
             auth.require_owner_for(request, workspace)
         # Everything this request stores or reads is namespaced by its workspace (the proxy sets its task's own).
@@ -204,8 +204,8 @@ def models():
 @app.get("/api/routing")
 def routing_overview():
     """Modes, roles with resolved models, model cards, settings and today's spend."""
+    from decimal import Decimal
     from . import model_roles, model_router, routing_settings, spend
-    from .retail import service_amount
     model_router.sync()
     settings = routing_settings.load()
     try:
@@ -213,7 +213,7 @@ def routing_overview():
     except Exception:
         spent = None
     return {"settings": settings, "ceiling_usd": str(routing_settings.ceiling()),
-            "today": {"spent_usd": None if spent is None else service_amount(spent), "limit_usd": settings["limits"]["daily_usd"]},
+            "today": {"spent_usd": None if spent is None else str(spent.quantize(Decimal("0.000001"))), "limit_usd": settings["limits"]["daily_usd"]},
             "connected": {route: model_router.connected(route) for route in model_router.ENDPOINTS},
             **model_roles.overview(settings)}
 
@@ -316,9 +316,10 @@ def wallet():
     from .retail import service_amount, sandbox_usage, COMPUTE_PER_MINUTE
     usage = cost_history()
     records = [*usage.get('chat',[]), *[item.get('cost_record') or {} for item in usage.get('tasks',[])], *[item.get('cost_record') or {} for item in usage.get('editor',[])]]
-    model_total = sum((Decimal(record.get('service_estimated_cost_usd') or service_amount(record.get('estimated_cost_usd','0'))) for record in records), Decimal(0))
+    from .pricing import text_category
+    model_total = sum((Decimal(record.get('service_estimated_cost_usd') or service_amount(record.get('estimated_cost_usd','0'), text_category(record.get('model')))) for record in records), Decimal(0))
     return {'currency':'USD','payments_enabled':False,'balance_usd':None,'model_usage_estimate_usd':str(model_total),
-            'compute_price_per_minute_usd':service_amount(COMPUTE_PER_MINUTE),'compute_billing_unit':'second',
+            'compute_price_per_minute_usd':service_amount(COMPUTE_PER_MINUTE,'compute'),'compute_billing_unit':'second',
             'compute_usage_estimate_usd':str(sum((Decimal(sandbox_usage(task, (get_store().get_json('application-build',task['id']) or {}).get('duration_seconds',0))['service_estimated_cost_usd']) for task in get_store().history(50)),Decimal(0))),
             'bonus_max_percent':20,'bonus_tiers':[{'deposit_usd':amount,'bonus_percent':bonus} for amount,bonus in [('5',2),('12.50',5),('25',10),('50',15),('100',20)]], 'usage_window':'Latest 50 records per source and latest build per run. Estimates at current service rates, not an invoice.'}
 

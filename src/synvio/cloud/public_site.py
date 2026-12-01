@@ -65,3 +65,30 @@ def join(request: Request, body: Join):
 @router.get("/legal/versions")
 def versions():
     return LEGAL_VERSIONS
+
+
+@router.get("/pricing")
+def pricing_table():
+    """Published commissions and every text model's provider price next to Kaelia's price."""
+    from decimal import Decimal
+    from .metering import RATES
+    from .pricing import factor, public, text_category
+
+    def row(model, name, provider, rate_in, rate_out):
+        category = text_category(model)
+        price = lambda value: str((Decimal(value) * factor(category)).quantize(Decimal("0.0001")))
+        return {"id": model, "name": name, "provider": provider, "category": category,
+                "provider_input_per_million": str(Decimal(rate_in).quantize(Decimal("0.0001"))),
+                "provider_output_per_million": str(Decimal(rate_out).quantize(Decimal("0.0001"))),
+                "input_per_million": price(rate_in), "output_per_million": price(rate_out)}
+
+    rows = [row(model, model, "openai", rates[0], rates[2]) for model, rates in dict.items(RATES)]
+    try:
+        from . import model_router
+        for model, info in sorted(model_router.entries().items(), key=lambda pair: pair[1].get("name", pair[0]).lower()):
+            rates = model_router.rate_for(model)
+            if rates and len(rows) < 400:
+                rows.append(row(model, info.get("name") or model, info.get("owner") or model.split("/")[0], rates[0], rates[2]))
+    except Exception:
+        pass  # The pinned models above are always priced; live catalogs add the rest when available.
+    return {**public(), "models": rows, "tax": "Added at checkout for your country by the Merchant of Record."}

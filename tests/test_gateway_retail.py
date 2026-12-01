@@ -9,7 +9,11 @@ from synvio.cloud.retail import service_amount, compute_estimate
 
 
 def test_service_estimates_are_separate_from_underlying_usage():
-    assert Decimal(service_amount('0.10')) == Decimal('0.13')
+    assert Decimal(service_amount('0.10', 'chat')) == Decimal('0.12')
+    assert Decimal(service_amount('0.10', 'multimodal')) == Decimal('0.11')
+    assert Decimal(service_amount('0.10', 'image')) == Decimal('0.13')
+    assert Decimal(service_amount('0.10', 'video')) == Decimal('0.15')
+    assert Decimal(service_amount('0.10', 'compute')) == Decimal('0.14')
     assert Decimal(compute_estimate(60)) == Decimal('0.00284')
     assert Decimal(compute_estimate(0)) == 0
 
@@ -34,7 +38,7 @@ def test_gateway_adapter_uses_fixed_endpoint_usage_and_existing_budget(monkeypat
     meter.generate([SimpleNamespace(role='user',content='Hi')],model=model,response_format={'type':'json_object'})
     assert len(sent)==1 and sent[0][0]=='https://ai-gateway.vercel.sh/v1/chat/completions'
     assert sent[0][1]['json']['model']==model
-    assert Decimal(meter.summary()['service_estimated_cost_usd'])==Decimal(meter.summary()['estimated_cost_usd'])*Decimal('1.3')
+    assert Decimal(meter.summary()['service_estimated_cost_usd'])==Decimal(meter.summary()['estimated_cost_usd'])*Decimal('1.2')
     with pytest.raises(BudgetExceeded):
         MeteredEngine(GatewayEngine(),model,'0.000001').generate([],model=model)
     assert len(sent)==1

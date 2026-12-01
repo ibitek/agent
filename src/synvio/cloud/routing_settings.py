@@ -118,6 +118,8 @@ def current():
 
 
 def provider_budget(service_amount):
-    """Service price (what the owner sets) to the provider-cost cap the meters use."""
-    from .retail import FACTOR
-    return None if service_amount is None else float(Decimal(service_amount) / FACTOR)
+    """Service price (what the owner sets) to the provider-cost cap the meters use.
+
+    Text budgets use the highest text commission, so the customer price never exceeds the cap."""
+    from .pricing import text_budget_factor
+    return None if service_amount is None else float(Decimal(service_amount) / text_budget_factor())

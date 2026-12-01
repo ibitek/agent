@@ -1,0 +1,13 @@
+{
+  "version": "2026-12-01",
+  "note": "Price to the customer = provider cost x (1 + commission / 100). Tax is added at checkout by the Merchant of Record.",
+  "small_model_max_input_per_million": "1.00",
+  "categories": {
+    "chat": {"name": "Chat and context models", "commission": "20", "covers": "Fast models for conversation, summaries and keeping context"},
+    "multimodal": {"name": "Multimodal models", "commission": "10", "covers": "Frontier models that read images and files and write code"},
+    "image": {"name": "Image generation", "commission": "30", "covers": "Image models in Images and in chat"},
+    "video": {"name": "Video generation", "commission": "50", "covers": "Video models in Video Studio"},
+    "compute": {"name": "Servers and rendering", "commission": "40", "covers": "Sandboxes that build and run your apps, video rendering"}
+  },
+  "models": {}
+}

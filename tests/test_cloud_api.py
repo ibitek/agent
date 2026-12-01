@@ -697,7 +697,7 @@ def test_live_compute_stops_accruing_after_workspace_closes(client, monkeypatch)
     with retail.track_compute(store, value, "codex", 205):
         now[0] = start + 60
         running = client.get(f"/api/tasks/{value}").json()["compute_usage"]
-        assert running == {"service_estimated_cost_usd": "0.003692780", "active": True}
+        assert running == {"service_estimated_cost_usd": "0.003976840", "active": True}
     now[0] += 60
     settled = client.get(f"/api/tasks/{value}").json()["compute_usage"]
     assert settled == {**running, "active": False}
@@ -873,4 +873,4 @@ def test_wallet_does_not_invent_balance_or_activate_payments(client):
     assert result['payments_enabled'] is False and result['balance_usd'] is None
     assert result['bonus_tiers'][0]=={'deposit_usd':'5','bonus_percent':2}
     assert result['bonus_tiers'][-1]=={'deposit_usd':'100','bonus_percent':20}
-    assert result['compute_price_per_minute_usd']=='0.003692000'
+    assert result['compute_price_per_minute_usd']=='0.003976000'

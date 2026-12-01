@@ -9,7 +9,7 @@ test('workspace defaults are the new default and older saved caps do not overrid
   assert.equal(readSpendCap(), 'workspace')
   assert.deepEqual(budgetFields('workspace', settings), { budget_profile: 'workspace', model_budget_usd: null })
   assert.equal(formatSpendCap('workspace', settings), 'Defaults · $1 / $5')
-  assert.equal(providerBudget('workspace', settings, 'agent') * 1.3, 5)
+  assert.equal(providerBudget('workspace', settings, 'agent') * 1.2, 5)
 })
 test('Unlimited survives storage and reaches the API as explicit null', () => {
   const saved = new Map()
@@ -22,12 +22,12 @@ test('Unlimited survives storage and reaches the API as explicit null', () => {
   assert.equal(formatSpendCap('unlimited'), 'Unlimited')
 })
 test('custom and preset amounts retain the service price conversion', () => {
-  assert.equal(providerBudget('2.00') * 1.3, 2)
+  assert.equal(providerBudget('2.00') * 1.2, 2)
   assert.ok(saveSpendCap('12.50'))
   assert.equal(formatSpendCap('12.50'), '$12.50')
   for (const value of ['', '0', '-1', 'Infinity', 'NaN']) assert.equal(saveSpendCap(value), false)
 })
 test('an unlimited agent budget in settings stays unlimited on resume, unknown settings fall back to $5', () => {
   assert.equal(providerBudget('workspace', { budgets: { chat: '1', agent: null } }, 'agent'), null)
-  assert.equal(providerBudget('workspace') * 1.3, 5)
+  assert.equal(providerBudget('workspace') * 1.2, 5)
 })

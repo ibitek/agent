@@ -121,6 +121,7 @@ def strengths(info):
 
 def card(model):
     """Everything the expandable model card shows."""
+    from .pricing import text_category
     from .retail import service_amount
     info = model_router.summary(model)
     if not info:
@@ -131,7 +132,7 @@ def card(model):
     for row in info["routes"]:
         price = None
         if row["allowed"]:
-            price = {key: service_amount(row[key]) for key in ("input_per_million", "cached_input_per_million", "output_per_million")}
+            price = {key: service_amount(row[key], text_category(model)) for key in ("input_per_million", "cached_input_per_million", "output_per_million")}
         routes.append({"route": row["route"], "label": row["label"], "connected": row["connected"], "allowed": row["allowed"],
                        "selected": row is info["selected"], "pricing": price, "price_estimate": row.get("price_estimate"),
                        "privacy": row["privacy"], "prices_from": row.get("prices_from")})
@@ -146,6 +147,7 @@ def card(model):
 
 def overview(settings):
     """Modes, roles with their resolved models for the active mode, and cards for the models in use."""
+    from .pricing import text_category
     from .retail import service_amount
     catalog = model_router.entries()
     rows, used = [], set()
@@ -153,7 +155,7 @@ def overview(settings):
         resolved = resolve(role, settings, catalog)
         if resolved:
             used.add(resolved["model"])
-            resolved = {**resolved, "nominal_cost": service_amount(resolved["nominal_cost"])}
+            resolved = {**resolved, "nominal_cost": service_amount(resolved["nominal_cost"], text_category(resolved["model"]))}
         candidates = [model for model in PROFILES["modes"][settings["mode"]]["roles"].get(role, [])]
         rows.append({"role": role, **{key: spec[key] for key in ("label", "hint")}, "active": spec.get("active", False),
                      "needs": spec["needs"], "needs_labels": [CAP_LABELS[need] for need in spec["needs"]], "min_context": spec.get("min_context"),
@@ -164,12 +166,12 @@ def overview(settings):
         if info and info["selected"]:
             selected = info["selected"]
             selectable.append({"id": model, "name": info["name"], "provider": info["owner"], "caps": info["caps"], "context": info["context"],
-                               "route": selected["route"], "input_per_million": service_amount(selected["input_per_million"]),
-                               "output_per_million": service_amount(selected["output_per_million"])})
+                               "route": selected["route"], "input_per_million": service_amount(selected["input_per_million"], text_category(model)),
+                               "output_per_million": service_amount(selected["output_per_million"], text_category(model))})
     previews = {}
     for mode in MODES:
         preview = resolve("chat", {**settings, "mode": mode, "roles": {}}, catalog)
-        previews[mode] = None if not preview else {"model": preview["name"], "nominal_cost": service_amount(preview["nominal_cost"])}
+        previews[mode] = None if not preview else {"model": preview["name"], "nominal_cost": service_amount(preview["nominal_cost"], text_category(preview["model"]))}
     return {"modes": [{"id": mode, **meta, "chat_preview": previews[mode]} for mode, meta in MODES.items()],
             "roles": rows, "models": selectable, "cards": {model: card(model) for model in sorted(used | candidate_ids()) if model in catalog},
             "profile_reviewed_at": PROFILES["reviewed_at"]}

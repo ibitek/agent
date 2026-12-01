@@ -185,17 +185,17 @@ def test_daily_limit_holds_settles_and_releases(redis):
     routing_settings.save(Store(), {"limits": {"daily_usd": "5"}})
     meter = MeteredEngine(FakeEngine(), "gpt-4o-mini", None)
     meter.generate(message, model="gpt-4o-mini", max_tokens=1000)
-    assert spend.today() == Decimal(meter.summary()["estimated_cost_usd"])
+    assert spend.today() == Decimal(meter.summary()["estimated_cost_usd"]) * Decimal("1.2")
     rejected = model_router.RouteRejected("refused")
     with pytest.raises(model_router.RouteRejected):
         MeteredEngine(FakeEngine(rejected), "gpt-4o-mini", None).generate(message, model="gpt-4o-mini", max_tokens=1000)
-    assert spend.today() == Decimal(meter.summary()["estimated_cost_usd"])  # rejection released its hold
+    assert spend.today() == Decimal(meter.summary()["estimated_cost_usd"]) * Decimal("1.2")  # rejection released its hold
 
 
 def test_workspace_budgets_split_chat_and_agent(redis):
     from synvio.cloud.assistant import Send, request_caps
     chat, agent = request_caps(Send(request_id="a" * 32, message="hi", budget_profile="workspace"))
-    assert round(chat * 1.3, 6) == 1 and round(agent * 1.3, 6) == 5
+    assert round(chat * 1.2, 6) == 1 and round(agent * 1.2, 6) == 5
     assert request_caps(Send(request_id="a" * 32, message="hi", model_budget_usd=0.5)) == (0.5, 0.5)
 
 

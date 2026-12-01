@@ -19,9 +19,9 @@ RETENTION = 30 * 24 * 60 * 60
 OWNER = "owner"
 PUBLIC = "public"
 _workspace = contextvars.ContextVar("kaelia_workspace", default=None)
-# Platform data shared by all workspaces: rate limits, the waitlist, provider-wide spend guard,
+# Platform data shared by all workspaces: rate limits, the waitlist,
 # model catalogs and ratings, prepared sandbox images, unguessable render links and task routing.
-GLOBAL_KINDS = frozenset({"quota", "waitlist", "video-input", "task-workspace", "model-scores", "spend-day",
+GLOBAL_KINDS = frozenset({"quota", "waitlist", "video-input", "task-workspace", "model-scores",
                           "model-catalog", "model-catalog-lock", "setup-lock", "developer-prepare-lock", "browser-prepare-lock"})
 GLOBAL_SETTINGS = frozenset({"sandbox", "browser-image", "developer-image"})
 

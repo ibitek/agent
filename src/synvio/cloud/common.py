@@ -106,7 +106,8 @@ def model_catalog() -> list[dict]:
         if checked and not checked['available']:
             result[-1]['available']=False
             result[-1]['unavailable_reason']='This model is not available to the server API account.'
-        rate = [service_amount(value) for value in RATES[model]]
+        from .pricing import text_category
+        rate = [service_amount(value, text_category(model)) for value in RATES[model]]
         result[-1].update(reasoning_mode=reasoning_for(mode), pricing={"input_per_million": str(rate[0]), "cached_input_per_million": str(rate[1]), "output_per_million": str(rate[2]), "currency": "USD"}, capabilities={"images": not mode.startswith("gateway:"), "workspace":mode.startswith(("codex:","codex-browser:"))}, description={"gpt-6.1-sol":"Codex workspace · reasoning, terminal and files" if mode.startswith(("codex:","codex-browser:")) else "Advanced coding · Responses API", "gpt-6-astra":"Codex workspace · highest capability" if mode.startswith(("codex:","codex-browser:")) else "Advanced reasoning · Responses API", "gpt-4o-mini": "Everyday · lowest cost", "gpt-4.1-mini": "Balanced · coding and instructions", "gpt-4.1": "Advanced · complex coding", "gpt-4o": "General purpose"}[model])
     try:
         from .model_roles import MODES, resolve
@@ -151,9 +152,11 @@ def routed_catalog() -> list[dict]:
             description = 'Blocked by your privacy setting: no provider for this model meets it.'
         else:
             description = 'Connect ' + ' or '.join(row['label'] for row in info['routes']) + ' to use this model.'
+        from .pricing import text_category
+        category = text_category(model)
         price = lambda row: None if not row['allowed'] else {
-            'input_per_million': service_amount(row['input_per_million']), 'cached_input_per_million': service_amount(row['cached_input_per_million']),
-            'output_per_million': service_amount(row['output_per_million']), 'currency': 'USD'}
+            'input_per_million': service_amount(row['input_per_million'], category), 'cached_input_per_million': service_amount(row['cached_input_per_million'], category),
+            'output_per_million': service_amount(row['output_per_million'], category), 'currency': 'USD', 'pricing_category': category}
         rows.append({'id': 'gateway:' + model, 'provider': info['owner'], 'engine': 'gateway', 'model': model, 'label': info['name'],
                      'available': bool(selected), 'unavailable_reason': None if selected else description,
                      'description': description, 'pricing': price(shown), 'pricing_verified_at': shown['prices_from'],

@@ -211,3 +211,41 @@ html, body { margin: 0; background: #0e0e0f; }
 @media (prefers-reduced-motion: reduce) {
   .site *, .site *::before, .site *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Pricing: category cards, provider monograms, filters, model table and the estimator. */
+.site-categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-bottom: 48px; }
+.site-category { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 18px; border-radius: 16px; border: 1px solid var(--s-line); background: var(--s-card); }
+.site-category h3 { font: 700 17px/1.25 var(--s-display); margin: 0 0 2px; }
+.site-category p { margin: 0; color: var(--s-muted); font-size: 14px; line-height: 1.4; }
+.site-category strong { font: 700 22px/1 var(--s-display); color: var(--s-accent); font-variant-numeric: tabular-nums; }
+.site-badge { display: inline-grid; place-items: center; flex: none; border-radius: 7px; font-weight: 800; letter-spacing: -.02em; line-height: 1;
+  color: var(--badge); background: color-mix(in srgb, var(--badge) 16%, #141416); border: 1px solid color-mix(in srgb, var(--badge) 38%, transparent); }
+.site-filters { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 8px; }
+.site-search { display: flex; align-items: center; gap: 8px; max-width: 360px; height: 42px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--s-line-strong); background: var(--s-bg); color: var(--s-muted); }
+.site-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--s-text); font: 500 15px var(--s-body); outline: none; }
+.site-search:focus-within { outline: 2px solid var(--s-focus); outline-offset: 2px; }
+.site-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.site-chips button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 8px; border-radius: 999px; border: 1px solid var(--s-line);
+  background: var(--s-card); color: var(--s-soft); font: 650 14px var(--s-body); cursor: pointer; transition: border-color .2s, background .2s; }
+.site-chips button:first-child { padding-left: 12px; }
+.site-chips button:hover { border-color: var(--s-line-strong); color: var(--s-text); }
+.site-chips button[aria-pressed=true] { background: #2a2a2f; border-color: #5a5a62; color: var(--s-text); }
+.site-count { color: var(--s-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.site-table-wrap { overflow-x: auto; }
+.site-table.models { margin-top: 8px; }
+.site-table.models th, .site-table.models td { vertical-align: middle; }
+.site-table .muted { color: var(--s-muted); font-weight: 600; }
+.site-model { display: flex; align-items: center; gap: 12px; }
+.site-model b { display: block; font-weight: 700; }
+.site-model small { display: block; color: var(--s-muted); font-size: 13px; font-weight: 500; }
+.site-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #222226; color: var(--s-soft); font-size: 13px; font-weight: 650; }
+.site-tag svg { color: var(--s-accent); }
+.site-estimator { margin-top: 40px; padding: 24px; border-radius: 20px; border: 1px solid var(--s-line-strong); background: var(--s-card); }
+.site-estimator h2 { display: flex; align-items: center; gap: 10px; font: 700 21px/1.2 var(--s-display); margin: 0 0 16px; }
+.site-estimator h2 svg { color: var(--s-accent); }
+.site-estimator-grid { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 12px; }
+.site-estimator label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--s-soft); }
+.site-estimator select, .site-estimator input { height: 42px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--s-line-strong); background: var(--s-bg); color: var(--s-text); font: 500 15px var(--s-body); }
+.site-estimate { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 17px; color: var(--s-soft); }
+.site-estimate b { color: var(--s-text); font-size: 20px; }
+@media (max-width: 900px) { .site-estimator-grid { grid-template-columns: 1fr 1fr; } .site-categories { grid-template-columns: 1fr; } }

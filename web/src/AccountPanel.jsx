@@ -5,8 +5,9 @@ import RoutingSettings from './RoutingSettings.jsx'
 import Evaluations from './Evaluations.jsx'
 import ModelDetails from './ModelDetails.jsx'
 import { getJSON } from './api.js'
+import { TEXT_BUDGET_FACTOR } from './spendCap.js'
 
-export const serviceCost=(record)=>Number(record?.service_estimated_cost_usd??Number(record?.estimated_cost_usd||0)*1.3)
+export const serviceCost=(record)=>Number(record?.service_estimated_cost_usd??Number(record?.estimated_cost_usd||0)*TEXT_BUDGET_FACTOR)
 
 export default function AccountPanel({initialTab,models,modelId,setModelId,onClose,onModelsChanged,onRoutingSaved}){
   const ref=useRef(null),[tab,setTab]=useState(initialTab),[query,setQuery]=useState(''),[provider,setProvider]=useState('All'),[wallet,setWallet]=useState(null),[error,setError]=useState('')

@@ -10,7 +10,10 @@
 from decimal import Decimal
 
 from ..metering import RATES, RATE_VERSION, MILLION
-from ..retail import FACTOR, sandbox_usage, service_amount
+from ..pricing import text_budget_factor, text_category
+from ..retail import sandbox_usage, service_amount
+
+FACTOR = text_budget_factor()  # caps are customer prices; this converts them without exceeding them
 
 NOMINAL_INPUT_TOKENS = 4096
 NOMINAL_OUTPUT_TOKENS = 1024
@@ -30,8 +33,8 @@ def estimate(model, max_cost_usd):
     cap = provider_cap(max_cost_usd)
     return {
         "kind": "estimate", "currency": "USD", "model": model, "rate_version": RATE_VERSION,
-        "cap_usd": None if max_cost_usd is None else service_amount(cap),
-        "minimum_call_usd": service_amount(minimum),
+        "cap_usd": None if max_cost_usd is None else str(cap * FACTOR),
+        "minimum_call_usd": service_amount(minimum, text_category(model)),
         "basis": f"One call of about {NOMINAL_INPUT_TOKENS} input and {NOMINAL_OUTPUT_TOKENS} output tokens",
         "affordable": cap is None or cap >= minimum,
         "invoice_verified": False,
@@ -58,8 +61,8 @@ def measured(task):
     cap = task.get("model_budget_usd")
     return {
         "kind": "measured", "currency": "USD", "status": status, "rate_version": record.get("rate_version") or RATE_VERSION,
-        "model_usd": service_amount(spent), "calls_recorded": len(recorded),
-        "pending_usd": service_amount(pending), "compute_estimate_usd": compute["service_estimated_cost_usd"],
-        "cap_usd": None if cap is None else service_amount(cap),
+        "model_usd": record.get("service_estimated_cost_usd") or service_amount(spent, text_category(task.get("model"))), "calls_recorded": len(recorded),
+        "pending_usd": service_amount(pending, text_category(task.get("model"))), "compute_estimate_usd": compute["service_estimated_cost_usd"],
+        "cap_usd": None if cap is None else str(Decimal(str(cap)) * FACTOR),
         "blocked": bool(record.get("blocked")), "invoice_verified": False,
     }

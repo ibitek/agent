@@ -3,16 +3,17 @@ from contextlib import asynccontextmanager, contextmanager
 from decimal import Decimal, ROUND_CEILING
 import time
 
-FACTOR = Decimal('1.30')
 CPU_PER_HOUR = Decimal('0.128')
 MEMORY_PER_GB_HOUR = Decimal('0.0212')
 SANDBOX_CREATION = Decimal('0.00000060')
 COMPUTE_PER_MINUTE = (CPU_PER_HOUR + 2 * MEMORY_PER_GB_HOUR) / 60
 
 
-def service_amount(value):
+def service_amount(value, category):
+    """Customer price of a provider cost in one pricing category (see pricing.json)."""
+    from .pricing import factor
     if value is None: return None
-    return str((Decimal(str(value)) * FACTOR).quantize(Decimal('0.000000001'), rounding=ROUND_CEILING))
+    return str((Decimal(str(value)) * factor(category)).quantize(Decimal('0.000000001'), rounding=ROUND_CEILING))
 
 
 def compute_estimate(seconds):
@@ -58,7 +59,7 @@ def sandbox_usage(task, legacy_build_seconds=0, now=None):
             seconds += min(state['time_limit'], elapsed)
             active |= elapsed < state['time_limit']
         total += Decimal(compute_estimate(seconds)) + state['sessions'] * SANDBOX_CREATION
-    return {'service_estimated_cost_usd': service_amount(total), 'active': active}
+    return {'service_estimated_cost_usd': service_amount(total, 'compute'), 'active': active}
 
 
 @asynccontextmanager

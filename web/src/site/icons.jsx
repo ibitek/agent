@@ -28,3 +28,9 @@ export const Image = make(PhImage)
 export const ShieldCheck = make(PhShieldCheck)
 export const Sparkles = make(Sparkle)
 export const Wallet = make(PhWallet)
+import { Cpu as PhCpu } from '@phosphor-icons/react/dist/csr/Cpu'
+import { MagnifyingGlass } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { Calculator as PhCalculator } from '@phosphor-icons/react/dist/csr/Calculator'
+export const Cpu = make(PhCpu)
+export const Search = make(MagnifyingGlass, 'bold')
+export const Calculator = make(PhCalculator)

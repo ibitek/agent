@@ -43,7 +43,7 @@ def image_usage(data):
     cost = Decimal(5 * text + 8 * image + 30 * output) / 1_000_000
     return {
         "model": MODEL, "currency": "USD", "scope": "model_only",
-        "estimated_cost_usd": str(cost), "service_estimated_cost_usd": service_amount(cost),
+        "estimated_cost_usd": str(cost), "service_estimated_cost_usd": service_amount(cost, "image"),
     }
 
 
@@ -91,13 +91,13 @@ async def generate(store, request_id, conversation_id, prompt, source_images, op
         raise HTTPException(429, "Your daily request limit has been reached. No model was called.")
     from . import spend
     try:
-        spend.check(Decimal("0.05") * options.variants, store)  # rough floor; the exact cost is recorded after
+        spend.check(Decimal("0.05") * options.variants, store, "image")  # rough floor; the exact cost is recorded after
     except spend.DailyLimitReached as exc:
         raise HTTPException(409, str(exc)) from None
     result = await request_images(key, prompt, source_images, options)
     cost = image_usage(result.get("usage"))
     if cost:
-        spend.record(Decimal(cost["estimated_cost_usd"]), store)
+        spend.record(Decimal(cost["estimated_cost_usd"]), store, "image")
         store.put_json("chat-cost", request_id, {"id": request_id, "conversation_id": conversation_id, **cost})
         store.call("ZADD", store.key("chat-cost-history"), time.time(), request_id)
     pictures = []

@@ -151,13 +151,21 @@ class MeteredEngine:
             raise ValueError("No approved rate card exists for this model.")
         self.extra_models.add(model)
 
+    def _service(self, states, field):
+        """Customer price of the calls in ``states``, each at its own model's category."""
+        from .pricing import text_category
+        total = sum((Decimal(service_amount(call[field], text_category(call["model"])))
+                     for call in self.calls if call.get("state") in states and call.get(field)), Decimal(0))
+        return str(total)
+
     def summary(self):
+        from .pricing import text_budget_factor
         return {"currency": "USD", "scope": "model_and_tools" if getattr(self.engine, "web_search", False) else "model_only", "rate_version": RATE_VERSION,
                 "blocked": self.blocked,
                 "budget_usd": usd(self.budget), "estimated_cost_usd": usd(self.spent),
-                "service_estimated_cost_usd": service_amount(self.spent),
-                "service_budget_usd": service_amount(self.budget),
-                "service_reserved_usd": service_amount(self.reserved_unknown),
+                "service_estimated_cost_usd": self._service({"recorded"}, "estimated_cost_usd"),
+                "service_budget_usd": None if self.budget is None else str(self.budget * text_budget_factor()),
+                "service_reserved_usd": self._service({"reserved", "unresolved"}, "reserved_usd"),
                 "unresolved_reservation_usd": usd(self.reserved_unknown),
                 "invoice_verified": False, "calls": self.calls}
 
@@ -210,7 +218,8 @@ class MeteredEngine:
             raise BudgetExceeded("The AI budget has been reached. No further model call was sent.")
         from . import spend
         try:
-            hold = spend.reserve(reservation)
+            from .pricing import text_category
+            hold = spend.reserve(reservation, category=text_category(model))
         except spend.DailyLimitReached as exc:
             raise BudgetExceeded(str(exc)) from None
         entry = {"sequence": len(self.calls) + 1, "model": model, "state": "reserved", "reserved_usd": usd(reservation)}

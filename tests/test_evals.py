@@ -52,7 +52,7 @@ def test_run_confirms_cost_runs_cases_in_order_scores_and_cleans_up(client, cata
     first = run["cases"][0]
     task = client.get("/api/tasks/" + first["task_id"]).json()
     assert first["status"] == "running" and started == [first["task_id"]] and task["model_id"] == "agent:auto" and task["parent_id"]
-    assert task["model_budget_usd"] == pytest.approx(1 / 1.3)
+    assert task["model_budget_usd"] == pytest.approx(1 / 1.2)
     assert client.post(f"/api/evals/{run['id']}/advance").json()["cases"][1]["status"] == "pending"  # still running: nothing new starts
 
     base = service.CASES["bugfix-counter"]["baseline"]

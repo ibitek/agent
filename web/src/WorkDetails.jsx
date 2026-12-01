@@ -1,5 +1,6 @@
 import Segmented from './Segmented.jsx'
 import { serviceCost } from './AccountPanel.jsx'
+import { TEXT_BUDGET_FACTOR } from './spendCap.js'
 import ApplicationBuild from './ApplicationBuild.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Bot, Check, CheckCircle2, CircleAlert, Clock3, Code2, Eye, FileText, LoaderCircle, Square, Terminal, RotateCw, XCircle } from './icons.jsx'
@@ -99,7 +100,7 @@ function Metric({ label, value }) { return <div className="metric"><span>{label}
 
 function EventRow({ event }) {
   const time = event.created_at ? new Date(event.created_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : event.ts ? new Date(event.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'
-  const displayEvent=event.event==='model_cost'?{currency:'USD',usage_estimate:serviceCost(event).toFixed(6),reserved:Number(event.service_reserved_usd??Number(event.unresolved_reservation_usd||0)*1.3).toFixed(6),calls:event.calls?.length||0}:event
+  const displayEvent=event.event==='model_cost'?{currency:'USD',usage_estimate:serviceCost(event).toFixed(6),reserved:Number(event.service_reserved_usd??Number(event.unresolved_reservation_usd||0)*TEXT_BUDGET_FACTOR).toFixed(6),calls:event.calls?.length||0}:event
   const tool = event.tool ? <><strong>{event.tool}</strong>{event.allowed === false && <em> blocked</em>}{event.success === false && <em> · failed</em>}{event.output && <pre>{event.output}</pre>}</> : Object.entries(displayEvent).filter(([key]) => !['sequence', 'created_at', 'ts', 'event'].includes(key)).map(([key, value]) => <span key={key}>{key}: {typeof value === 'string' ? value : JSON.stringify(value)}</span>)
   return <div className="event-row"><time>{time}</time><span className="event-marker"><span /></span><div className="event-body"><strong className="event-name">{event.event?.replaceAll('_', ' ') || 'event'}</strong>{tool && <div className="event-detail">{tool}</div>}</div></div>
 }

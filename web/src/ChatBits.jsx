@@ -7,7 +7,10 @@ export function UsageLine({records=[],compute}){
   const modelLabel=records.some(record=>record?.scope==='model_and_tools')?'Model & tools':'Model'
   const pending=records.some(record=>Number(record?.service_reserved_usd||record?.unresolved_reservation_usd||0)>0)
   const money=amount=>`$${amount.toFixed(5)}`
-  return <small className="message-cost run-usage"><strong>{money(model+workspace)}</strong> estimated · {modelLabel} {money(model)}{compute&&` · Workspace ${money(workspace)}`}{pending&&' · Usage pending'}</small>
+  // The published commission, shown openly: provider cost + Kaelia's fee = what you pay (see /pricing).
+  const provider=records.reduce((total,record)=>total+Number(record?.estimated_cost_usd||0),0)
+  const fee=Math.max(0,model-provider)
+  return <small className="message-cost run-usage" title="Provider cost plus Kaelia's published commission. Tax is added at checkout."><strong>{money(model+workspace)}</strong> estimated · {modelLabel} {money(model)}{provider>0&&` (provider ${money(provider)} + Kaelia ${money(fee)})`}{compute&&` · Workspace ${money(workspace)}`}{pending&&' · Usage pending'}</small>
 }
 export function WorkCard({task,taskId,onOpen,onResume,onPause,routingCost,compact}){
   const [pausing,setPausing]=useState(false),[pauseError,setPauseError]=useState('')

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import KaeliaMark from '../KaeliaMark.jsx'
-import { ArrowUpRight, Check, Code2, Eye, Film, Globe2, Image, LoaderCircle, MessageSquare, ShieldCheck, Sparkles, Wallet } from './icons.jsx'
+import { ArrowUpRight, Code2, Eye, Film, Globe2, Image, LoaderCircle, MessageSquare, ShieldCheck, Sparkles, Wallet } from './icons.jsx'
 import { COMPANY, COOKIES, DOCUMENTS, DOCUMENT_ORDER, DRAFT_NOTE, SUBPROCESSORS } from './legal.js'
-import { CATEGORIES, MINIMUM_TOP_UP, REFUND_DAYS, refundFor } from './pricing.js'
+import { CATEGORIES, REFUND_DAYS } from './pricing.js'
 import { go, onLink } from './router.js'
+import Pricing from './PricingPage.jsx'
 import './site.css'
 
 const TITLES = { '/': 'Kaelia — your AI workspace', '/pricing': 'Pricing — Kaelia', '/login': 'Sign in — Kaelia', '/signup': 'Join the waitlist — Kaelia', '/support': 'Support — Kaelia', '/legal': 'Legal — Kaelia' }
@@ -132,25 +133,6 @@ function WorkspacePreview() {
       <div className="sp-tabs">{['Preview', 'Images', 'Video', 'Motion', 'Browser', 'Code & files'].map((tab, i) => <span key={tab} className={i === 3 ? 'on' : ''}>{tab}</span>)}</div>
       <div className="sp-canvas"><div className="sp-orb"/><KaeliaMark size={92}/></div>
       <div className="sp-timeline"><span className="sp-play"/><span className="sp-track"><span/></span><span className="sp-time">0:04 / 0:10</span></div>
-    </div>
-  </div>
-}
-
-function Pricing() {
-  const example = refundFor({ paid: 12.3, tax: 2.3, used: 4 })
-  const money = value => '$' + value.toFixed(2)
-  return <div className="site-wrap site-page">
-    <h1 className="site-h1">Pricing</h1>
-    <p className="site-sub">Provider cost plus a published commission. Nothing else.</p>
-    <p className="site-note" role="note">Kaelia is in private beta: payments are not open yet and usage is shown as estimates. These are the rates that will apply when they open.</p>
-    <table className="site-table"><caption>Commission by category</caption><thead><tr><th scope="col">Category</th><th scope="col">What it covers</th><th scope="col">Commission</th></tr></thead>
-      <tbody>{CATEGORIES.map(item => <tr key={item.id}><th scope="row">{item.name}</th><td>{item.examples}</td><td className="num">+{item.commission}%</td></tr>)}</tbody></table>
-    <div className="site-columns">
-      <section><h2>How a price is made</h2><p>Price = provider cost × (1 + commission). A reply that costs the provider $0.010 with a chat model costs you $0.012. The workspace shows the estimate before you send and the actual cost after.</p></section>
-      <section><h2>Paying</h2><ul className="site-list"><li><Check size={15}/>Top up from ${MINIMUM_TOP_UP}. No subscription.</li><li><Check size={15}/>Sales tax or VAT is added at checkout for your country by Paddle, our Merchant of Record.</li><li><Check size={15}/>Balance does not expire. No inactivity fees.</li><li><Check size={15}/>Set a spending cap per message or per day.</li></ul></section>
-      <section><h2>Refunds</h2><p>The unused part of a top-up returns to your card with the matching tax, within {REFUND_DAYS} days.</p>
-        <p className="site-example">You pay {money(12.3)} ($10.00 + $2.30 VAT) and use $4.00 → refund {money(example.unused)} + {money(example.taxBack)} VAT = <b>{money(example.total)}</b>.</p>
-        <p>Balance is not cash and cannot be withdrawn to a bank account. <a href="/legal/refunds">Refund Policy</a></p></section>
     </div>
   </div>
 }

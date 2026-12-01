@@ -65,7 +65,7 @@ async def available_models(store):
             model = entry.get("id")
             if model not in MODEL_NAMES or "v4" not in entry.get("supported_specifications", []):
                 continue
-            rates = {item["resolution"]: service_amount(Decimal(item["cost_per_second"]))
+            rates = {item["resolution"]: service_amount(Decimal(item["cost_per_second"]), "video")
                      for item in entry["pricing"]["video_duration_pricing"] if item.get("resolution") in RESOLUTIONS}
             if rates:
                 caps = entry["video_capabilities"]
@@ -74,7 +74,7 @@ async def available_models(store):
                     "id": model, "label": MODEL_NAMES[model], "rates": rates,
                     "ratios": caps["supported_aspect_ratios"], "durations": caps["supported_durations_seconds"],
                     "supports_multiple_images": model != GROK_LITE and "reference-to-video" in operations,
-                    "image_input_rate_usd": service_amount(IMAGE_INPUT_RATES.get(model, Decimal(0))),
+                    "image_input_rate_usd": service_amount(IMAGE_INPUT_RATES.get(model, Decimal(0)), "video"),
                     "follows_input_aspect_ratio": model == GROK_LITE,
                 }
     except (httpx.HTTPError, ArithmeticError, ValueError, TypeError, KeyError) as exc:
@@ -260,14 +260,14 @@ async def quote_storyboard(value: BoardKey):
 def media_limit_check(amount):
     """Owner limits for one image/video job (service prices) and the daily account limit."""
     from . import routing_settings, spend
-    from .retail import FACTOR
+    from .pricing import factor
     settings = routing_settings.current()
     for value, name in ((settings["limits"]["media_job_usd"], "single image/video job limit"), (settings["budgets"]["media"], "image and video budget")):
         if value is not None and amount > Decimal(value):
             raise HTTPException(409, f"This render is estimated at ${amount:.2f}, above your {name} of ${Decimal(value):.2f}. "
                                      "Change it in Settings → Modes & limits.")
     try:
-        spend.check(amount / FACTOR)
+        spend.check(amount / factor("video"), category="video")
     except spend.DailyLimitReached as exc:
         raise HTTPException(409, str(exc)) from None
 
@@ -357,8 +357,8 @@ async def render_scene(value: BoardKey, scene_id: SceneKey, body: RenderRequest)
         started = await submit_saved_render(store, job_key, job, payload)
         if started.get("status") not in {"failed", "blocked"}:
             from . import spend
-            from .retail import FACTOR
-            spend.record(amount / FACTOR, store)
+            from .pricing import factor
+            spend.record(amount / factor("video"), store, "video")
         return started
 
 

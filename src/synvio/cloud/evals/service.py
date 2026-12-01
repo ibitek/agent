@@ -128,11 +128,12 @@ def finish_case(store, run, entry, task):
     files = store.get_json("files", task["id"]) or {}
     report = task.get("report") or {}
     value, results = score(case, files, report)
+    from ..pricing import text_category
     from ..retail import service_amount
     cost = (task.get("cost_record") or {}).get("estimated_cost_usd")
     entry.update(status="done" if task["status"] == "completed" else "failed", score=value, checks=results,
                  success=bool(report.get("success")), reason=report.get("reason") or task.get("error"),
-                 cost_usd=service_amount(cost) if cost else None, duration_s=round(report.get("duration_seconds") or (time.time() - entry["started_at"])),
+                 cost_usd=service_amount(cost, text_category(task.get("model"))) if cost else None, duration_s=round(report.get("duration_seconds") or (time.time() - entry["started_at"])),
                  steps=report.get("steps_used"), verification=report.get("verification_level"), finished_at=time.time())
     # Evaluation projects never clutter the owner's project list.
     pid = task.get("project_id")

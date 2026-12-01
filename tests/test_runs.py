@@ -121,8 +121,8 @@ def test_success_flow_conversation_result_events_and_measured_cost(client, monke
     assert run["result"] == {"produced_files": True, "open": "preview"}
     measured = run["cost"]["measured"]
     assert measured["kind"] == "measured" and measured["status"] == "recorded" and measured["calls_recorded"] == 1
-    # 1000 in + 100 out on gpt-4o-mini = $0.00021 provider, x1.30 service price
-    assert Decimal(measured["model_usd"]) == Decimal("0.000273") and provider.calls == 1
+    # 1000 in + 100 out on gpt-4o-mini = $0.00021 provider, x1.20 (chat model commission)
+    assert Decimal(measured["model_usd"]) == Decimal("0.000252") and provider.calls == 1
     feed = client.get(f"/api/runs/{created['id']}/events").json()
     channels = {item["channel"] for item in feed["items"]}
     assert {"activity", "live", "cost"} <= channels
@@ -231,7 +231,7 @@ def test_run_is_a_view_of_the_existing_task(client, monkeypatch):
     login(client)
     rid = make(client).json()["id"]
     task = client.get(f"/api/tasks/{rid}").json()  # old contract unchanged and still readable
-    assert task["status"] == "queued" and task["model_budget_usd"] == pytest.approx(0.5 / 1.3)
+    assert task["status"] == "queued" and task["model_budget_usd"] == pytest.approx(0.5 / 1.2)
     legacy = client.post("/api/tasks", json={"task": "x"})
     assert legacy.status_code == 429  # same project lock as before
 

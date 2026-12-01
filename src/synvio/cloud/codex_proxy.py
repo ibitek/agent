@@ -93,12 +93,19 @@ def estimate(task,payload):
     return data,reserve
 
 
+def text_category_of(task):
+    from .pricing import text_category
+    return text_category(task.get('model'))
+
+
 def record(task,calls,spent,reserved):
+    from .pricing import text_budget_factor, text_category
     budget=None if task['model_budget_usd'] is None else Decimal(str(task['model_budget_usd']))
+    category=text_category(task['model'])
     return {'event':'model_cost','currency':'USD','scope':'model_and_tools','rate_version':'openai-standard-2026-11-14',
-        'budget_usd':usd(budget),'service_budget_usd':service_amount(budget),'estimated_cost_usd':usd(spent),
-        'service_estimated_cost_usd':service_amount(spent),'unresolved_reservation_usd':usd(reserved),
-        'service_reserved_usd':service_amount(reserved),'invoice_verified':False,'calls':calls}
+        'budget_usd':usd(budget),'service_budget_usd':None if budget is None else str(budget*text_budget_factor()),'estimated_cost_usd':usd(spent),
+        'service_estimated_cost_usd':service_amount(spent,category),'unresolved_reservation_usd':usd(reserved),
+        'service_reserved_usd':service_amount(reserved,category),'invoice_verified':False,'calls':calls}
 
 
 @router.post('/{value}/responses')
@@ -134,8 +141,8 @@ async def response(value:str,request:Request):
             store.fields(value, failure_kind='usage_review', pause_message=message)
             raise HTTPException(409, message)
         if task['model_budget_usd'] is not None and spent+reserve>Decimal(str(task['model_budget_usd'])):
-            from .retail import service_amount
-            money=lambda amount: '$'+format(Decimal(service_amount(amount)).quantize(Decimal('0.0001')),'f')
+            from .pricing import text_budget_factor
+            money=lambda amount: '$'+format((Decimal(amount)*text_budget_factor()).quantize(Decimal('0.0001')),'f')
             message = (f"Stopped at your spending limit: {money(spent)} used of {money(Decimal(str(task['model_budget_usd'])))}, "
                        f"and the next model call could need up to {money(reserve)}. No new model call was sent. "
                        "Saved work is kept; raise the limit to continue.")
@@ -144,7 +151,7 @@ async def response(value:str,request:Request):
             raise HTTPException(409, message)
         from . import spend
         try:
-            hold=spend.reserve(reserve,store)
+            hold=spend.reserve(reserve,store,text_category_of(task))
         except spend.DailyLimitReached as exc:
             store.fields(value, failure_kind='budget', pause_message=str(exc))
             raise HTTPException(409, str(exc)) from None

@@ -1,3 +1,6 @@
+// Text budgets are customer prices; the highest text commission (chat, 20%) converts them to provider cost
+// without ever exceeding them. Kept equal to pricing.json by tests/test_pricing.py.
+export const TEXT_BUDGET_FACTOR = 1.2
 // "workspace" = use the owner's budgets from Settings → Modes & limits (chat vs agent task).
 export const SPEND_CAP_KEY = 'synvio-spend-cap-v3'
 export const WORKSPACE = 'workspace'
@@ -18,11 +21,11 @@ export function saveSpendCap(value) {
 export function providerBudget(value, settings = null, kind = 'agent') {
   if (value === 'unlimited') return null
   if (value === WORKSPACE) {
-    if (!settings) return 5 / 1.3
+    if (!settings) return 5 / TEXT_BUDGET_FACTOR
     const amount = settings.budgets?.[kind]
-    return amount == null ? null : Number(amount) / 1.3
+    return amount == null ? null : Number(amount) / TEXT_BUDGET_FACTOR
   }
-  return Number(value) / 1.3
+  return Number(value) / TEXT_BUDGET_FACTOR
 }
 export const budgetFields = (value, settings) => value === WORKSPACE
   ? { budget_profile: 'workspace', model_budget_usd: null }

@@ -76,8 +76,8 @@ def test_video_render_persists_job_for_later_poll_and_passes_only_selected_refer
     board_revision = save_scene(client)
     catalog = client.get("/api/video-renderers").json()
     assert catalog["connected"]
-    assert {model["id"]: model["rates"]["480p"] for model in catalog["models"]}[MODEL] == "0.065000000"
-    body = {"revision": board_revision, "request_id": "3" * 32, "model": MODEL, "estimate_usd": "0.325"}
+    assert {model["id"]: model["rates"]["480p"] for model in catalog["models"]}[MODEL] == "0.075000000"
+    body = {"revision": board_revision, "request_id": "3" * 32, "model": MODEL, "estimate_usd": "0.375"}
     first = client.post(RENDER, json=body)
     assert first.status_code == 202, first.text
     assert first.json()["status"] == "pending"
@@ -104,7 +104,7 @@ def test_video_render_persists_job_for_later_poll_and_passes_only_selected_refer
     result = client.get(RENDER).json()["render"]
     assert result["status"] == "completed" and result["video_url"].endswith(".mp4")
     assert client.get(RENDER).json()["render"] == result
-    assert store.get_json("chat-cost", hashlib.sha256(key.encode()).hexdigest())["service_estimated_cost_usd"] == "0.325000000"
+    assert store.get_json("chat-cost", hashlib.sha256(key.encode()).hexdigest())["service_estimated_cost_usd"] == "0.375000000"
 
 
 def test_estimate_change_and_unconfirmed_submission_do_not_create_duplicate_jobs(client, monkeypatch):
@@ -114,7 +114,7 @@ def test_estimate_change_and_unconfirmed_submission_do_not_create_duplicate_jobs
     body = {"revision": revision, "request_id": "4" * 32, "model": MODEL, "estimate_usd": "0.10"}
     assert client.post(RENDER, json=body).status_code == 409
     assert not any(request.url.path.endswith("/start") for request in requests)
-    body["estimate_usd"] = "0.325"
+    body["estimate_usd"] = "0.375"
     result = client.post(RENDER, json=body).json()
     assert result["status"] == "unconfirmed"
     assert client.post(RENDER, json=body).json() == result
@@ -133,18 +133,18 @@ def test_grok_lite_charges_one_opening_image_and_rejects_multiple_references(cli
     revision = save_scene(client)
     grok = client.get("/api/video-renderers").json()["models"][0]
     assert grok["id"] == video_render.GROK_LITE
-    assert grok["rates"]["480p"] == "0.026000000"
-    assert grok["image_input_rate_usd"] == "0.013000000"
-    body = {"revision": revision, "request_id": "6" * 32, "model": grok["id"], "estimate_usd": "0.143"}
+    assert grok["rates"]["480p"] == "0.030000000"
+    assert grok["image_input_rate_usd"] == "0.015000000"
+    body = {"revision": revision, "request_id": "6" * 32, "model": grok["id"], "estimate_usd": "0.165"}
     assert client.post(RENDER, json=body).status_code == 422
 
     body["revision"] = save_scene(client, single_reference=True)
-    assert client.post(RENDER, json={**body, "estimate_usd": "0.13"}).status_code == 409
+    assert client.post(RENDER, json={**body, "estimate_usd": "0.15"}).status_code == 409
     assert not any(request.url.path.endswith("/start") for request in requests)
     response = client.post(RENDER, json=body)
     assert response.status_code == 202, response.text
-    assert response.json()["estimate_usd"] == "0.143000000"
-    assert response.json()["image_input_cost_usd"] == "0.013000000"
+    assert response.json()["estimate_usd"] == "0.165000000"
+    assert response.json()["image_input_cost_usd"] == "0.015000000"
     start = next(request for request in requests if request.url.path.endswith("/start"))
     payload = json.loads(start.content)
     assert payload["image"]["type"] == "url"
@@ -158,7 +158,7 @@ def test_storyboard_quote_confirms_whole_cost_and_submits_each_scene_once(client
     save_scene(client)
     endpoint = BOARD + "/render-batch"
     quote = client.get(endpoint).json()
-    assert quote["estimate_usd"] == "0.455000000"
+    assert quote["estimate_usd"] == "0.525000000"
     assert [scene["model"] for scene in quote["scenes"]] == [video_render.GROK_LITE, MODEL]
     assert client.post(endpoint, json={"quote": "1" * 64}).status_code == 409
     assert not any(request.url.path.endswith("/start") for request in requests)
