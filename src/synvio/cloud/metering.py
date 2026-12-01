@@ -11,16 +11,32 @@ from .images import VISION_TOKENS, validate_images, require_vision
 
 RATE_VERSION = "openai-standard-text-2026-11-13"
 RATE_SOURCE = "https://developers.openai.com/api/docs/models/"
-RATES = {
+class RateCard(dict):
+    """Pinned OpenAI rates, then routed models (conservative ceiling, looked up live)."""
+    def _routed(self, model):
+        if not isinstance(model, str) or "/" not in model:
+            return None
+        from .model_router import rate_for
+        return rate_for(model)
+
+    def __missing__(self, model):
+        value = self._routed(model)
+        if value is None:
+            raise KeyError(model)
+        return value
+
+    def __contains__(self, model):
+        return dict.__contains__(self, model) or self._routed(model) is not None
+
+
+RATES = RateCard({
     "gpt-6.1-sol": (Decimal("2"), Decimal("0.10"), Decimal("10")),
     "gpt-6-astra": (Decimal("10"), Decimal("1"), Decimal("50")),
     "gpt-4o-mini": (Decimal("0.15"), Decimal("0.075"), Decimal("0.60")),
     "gpt-4o": (Decimal("2.50"), Decimal("1.25"), Decimal("10")),
     "gpt-4.1-mini": (Decimal("0.40"), Decimal("0.10"), Decimal("1.60")),
     "gpt-4.1": (Decimal("2.00"), Decimal("0.50"), Decimal("8.00")),
-}
-from .gateway import rates as gateway_rates
-RATES.update(gateway_rates())
+})
 MILLION = Decimal(1_000_000)
 PRECISION = Decimal("0.000000001")
 WEB_SEARCH_FEE = Decimal("0.01")
@@ -76,9 +92,18 @@ def usage_cost(model, usage):
         cached = count(cached)
         if cached > incoming:
             raise ValueError("Invalid cached-token count.")
+    details_out = {"input_tokens": incoming, "output_tokens": outgoing, "cached_input_tokens": cached, "cache_observed": cached is not None}
+    if usage.get("synvio_cost_usd") is not None:
+        # A routed engine priced the call at the route that actually answered.
+        cost = Decimal(str(usage["synvio_cost_usd"]))
+        if not cost.is_finite() or cost < 0:
+            raise ValueError("Invalid routed call cost.")
+        if usage.get("synvio_route"):
+            details_out["provider_route"] = str(usage["synvio_route"])
+        return cost, details_out
     rate_in, rate_cache, rate_out = RATES[model]
     cost = ((incoming - (cached or 0)) * rate_in + (cached or 0) * rate_cache + outgoing * rate_out) / MILLION
-    return cost, {"input_tokens": incoming, "output_tokens": outgoing, "cached_input_tokens": cached, "cache_observed": cached is not None}
+    return cost, details_out
 
 
 class MeteredEngine:
@@ -191,9 +216,9 @@ class MeteredEngine:
             # hold. A timeout, 5xx, unknown gateway error or malformed successful
             # response remains ambiguous and must not be retried automatically.
             from openai import APIStatusError
-            if isinstance(exc, APIStatusError) and exc.status_code in {400, 401, 403, 404, 413, 422, 429}:
+            if (isinstance(exc, APIStatusError) and exc.status_code in {400, 401, 403, 404, 413, 422, 429}) or getattr(exc, "releases_reservation", False):
                 self.reserved_unknown -= reservation
-                entry.update(state='rejected', provider_status=exc.status_code)
+                entry.update(state='rejected', provider_status=getattr(exc, "status_code", None))
             self.persist({"event": "model_cost", **self.summary()})
             raise
         self.reserved_unknown -= reservation

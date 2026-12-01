@@ -183,6 +183,13 @@ def models():
     return {"items": model_catalog()}
 
 
+@app.post("/api/models/refresh")
+def refresh_models():
+    """Fetch current Vercel AI Gateway and OpenRouter prices now (connected routes only)."""
+    from . import model_router
+    return {"routes": model_router.sync(force=True)}
+
+
 @app.get("/api/limits")
 def api_limits():
     return limits()
@@ -362,7 +369,7 @@ def dispatch(work):
 async def run_worker(store, value, oidc_token=None):
     started = time.monotonic()
     # Only the known core worker runs locally. Model-authored code runs in remote microVMs.
-    allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "OPENAI_API_KEY", "AI_GATEWAY_API_KEY", "SYNVIO_ENABLE_GATEWAY", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN", "SYNVIO_SANDBOX_SNAPSHOT", "VERCEL_TOKEN", "VERCEL_TEAM_ID", "VERCEL_PROJECT_ID", "VERCEL_REGION"}
+    allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "OPENAI_API_KEY", "AI_GATEWAY_API_KEY", "SYNVIO_ENABLE_GATEWAY", "OPENROUTER_API_KEY", "SYNVIO_ENABLE_OPENROUTER", "SYNVIO_OPENROUTER_FEE", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN", "SYNVIO_SANDBOX_SNAPSHOT", "VERCEL_TOKEN", "VERCEL_TEAM_ID", "VERCEL_PROJECT_ID", "VERCEL_REGION"}
     env = {key: value for key, value in os.environ.items() if key in allowed}
     # Vercel can add dependency directories to sys.path rather than the system
     # interpreter's site-packages; the known worker needs the same trusted paths.

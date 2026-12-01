@@ -74,11 +74,11 @@ def test_run_context_shares_limit_and_cancellation(client):
 
 
 def test_openjarvis_probe_names_the_exact_missing_access(monkeypatch):
-    for name in ("OPENAI_API_KEY", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "SYNVIO_ENABLE_GATEWAY"):
+    for name in ("OPENAI_API_KEY", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "SYNVIO_ENABLE_GATEWAY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     status = openjarvis.probe()
     assert status["installed"] and not status["research_ready"]
-    assert status["missing"] == ["No model access: set OPENAI_API_KEY, enable the AI Gateway, or run a local Ollama server."]
+    assert status["missing"] == ["No model access: set OPENAI_API_KEY, enable the AI Gateway, add OPENROUTER_API_KEY, or run a local Ollama server."]
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-never-sent")
     assert openjarvis.probe()["research_ready"]
 

@@ -40,6 +40,16 @@ W **Settings → Environment Variables** dodaj dla środowiska Production:
 | `SYNVIO_DAILY_REQUEST_LIMIT` | Opcjonalny limit administratora. Pozostaw nieustawiony, aby go wyłączyć. |
 | `SYNVIO_ALLOW_EXPENSIVE_MODELS` | `0` |
 
+Opcjonalnie, dla modeli innych dostawców (Claude, Gemini, Qwen, Mistral…):
+
+| Nazwa | Wartość |
+| --- | --- |
+| `SYNVIO_ENABLE_GATEWAY` | `1` — włącza Vercel AI Gateway (na Vercelu autoryzacja przez OIDC, bez klucza) |
+| `OPENROUTER_API_KEY` | Klucz OpenRouter — włącza drugą trasę |
+| `SYNVIO_OPENROUTER_FEE` | Opcjonalnie: prowizja OpenRouter doliczana przy porównaniu cen, domyślnie `0.055` |
+
+Zasady routingu (`src/synvio/cloud/model_router.py`): model dostępny w obu miejscach idzie trasą tańszą dla typowego zapytania (z prowizją OpenRouter), model dostępny tylko w jednym — tą jedyną trasą. Lista modeli pokazuje wybraną trasę i oszczędność. Ceny są pobierane z publicznych katalogów najwyżej co 6 godzin (lub od razu przez `POST /api/models/refresh`) i zapisywane w Redis. Do OpenRouter wysyłamy `provider.data_collection: "deny"`; warianty `:free` i inne nie są oferowane. Odmowa trasy (401/402/403/429) przełącza na drugą trasę; timeout i błąd 5xx nie są ponawiane automatycznie. Budżet rezerwuje koszt według najdroższej trasy i progu, a zapisuje koszt trasy, która faktycznie odpowiedziała.
+
 Nie umieszczaj wartości w kodzie, repozytorium ani w czacie. Hasło do SYNVIO i klucz OpenAI to **dwie różne rzeczy**. Aplikacja bez ustawionego hasła i sekretu nie udostępni prywatnego API.
 
 Nie ustawiaj `SYNVIO_CLOUD_DEV=1` na Vercelu. Ten przełącznik służy wyłącznie lokalnemu testowaniu przez HTTP.

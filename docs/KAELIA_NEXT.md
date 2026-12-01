@@ -2,6 +2,16 @@
 
 Aktualizacja 17 listopada 2026: użytkownik wznowił pracę. Ukończono etap natywnych narzędzi dla Astry/Sol oraz ochrony checkpointów.
 
+## Routing modeli: Vercel AI Gateway + OpenRouter — 2026-12-01
+
+- Nowy `model_router.py`: oba katalogi łączone po kanonicznym id (aliasy właścicieli, np. qwen → alibaba; tylko dokładne dopasowania, ręczne aliasy w `MODEL_ALIASES`).
+- Model w obu trasach → tańsza dla typowego zapytania (4096 wejścia / 1024 wyjścia), z prowizją OpenRouter. Model tylko w jednej → ta trasa. Lista pokazuje trasę i oszczędność w %.
+- Ceny progowe (np. Claude Sonnet >200k) są liczone, a nie wycinane. Budżet rezerwuje najdroższy próg najdroższej trasy; koszt zapisywany z trasy, która odpowiedziała (lub z kosztu zwróconego przez dostawcę).
+- Fallback tylko przy 401/402/403/429; wtedy rezerwacja jest zwalniana. Timeout i 5xx nadal blokują i nie są ponawiane.
+- Katalogi synchronizowane do Redis co najwyżej co 6 h, tylko dla podłączonych tras; `POST /api/models/refresh` wymusza odświeżenie. Bez synchronizacji używany jest przypięty snapshot Vercela, a OpenRouter nie pokazuje nic.
+- Wybór modelu to na razie zwykła lista. Dalej: role/profile routingu, context-keeper na tanim modelu, skille/pluginy, protokół rdzenia pod CLI i VS Code.
+- Testy offline z danymi testowymi; nie wykonano płatnego wywołania ani pobrania prawdziwych katalogów (sieć środowiska deweloperskiego blokuje oba hosty).
+
 ## Stan zweryfikowany
 
 - 437 testów Python offline przeszły, wraz z testami rzeczywistych struktur SDK, checkpointów przed/po zapisie, limitu czasu i operacji, migracji starego stanu oraz prywatności odpowiedzi API.

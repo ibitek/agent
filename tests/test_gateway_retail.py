@@ -40,9 +40,12 @@ def test_gateway_adapter_uses_fixed_endpoint_usage_and_existing_budget(monkeypat
     assert len(sent)==1
 
 
-def test_gateway_does_not_enable_unhandled_tier_or_cache_write_rates():
-    assert 'anthropic/claude-sonnet-4.5' not in SUPPORTED
-    assert 'deepseek/deepseek-v3.2' not in SUPPORTED
+def test_gateway_meters_tiers_at_their_ceiling_and_skips_provider_dependent_prices():
+    from synvio.cloud.metering import RATES
+    assert 'anthropic/claude-sonnet-4.5' in SUPPORTED
+    # Budgets reserve at the >200k-token tier: $6 in, $22.50 out per 1M tokens.
+    assert RATES['anthropic/claude-sonnet-4.5'][0] == Decimal('6') and RATES['anthropic/claude-sonnet-4.5'][2] == Decimal('22.5')
+    assert 'deepseek/deepseek-v3.2' not in SUPPORTED and 'deepseek/deepseek-v3.2' not in RATES
     assert {'google/gemini-2.5-flash','mistral/codestral','alibaba/qwen3-coder'} <= set(SUPPORTED)
 
 

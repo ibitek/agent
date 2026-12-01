@@ -35,10 +35,10 @@ def resolve_model(model_id: str) -> str:
     if model_id == AUTO_MODEL:
         model_id = "openai:low"
     if model_id.startswith('gateway:'):
-        from .gateway import SUPPORTED, connected
+        from .model_router import ranked_routes
         name = model_id.removeprefix('gateway:')
-        if name not in SUPPORTED or not connected():
-            raise HTTPException(403, 'Connect AI Gateway before selecting this provider.')
+        if not ranked_routes(name):
+            raise HTTPException(403, 'Connect AI Gateway or OpenRouter before selecting this model.')
         return name
     if model_id not in MODELS:
         raise HTTPException(422, "Unknown model.")
@@ -83,15 +83,42 @@ def model_catalog() -> list[dict]:
             result[-1]['unavailable_reason']='This model is not available to the server API account.'
         rate = [service_amount(value) for value in RATES[model]]
         result[-1].update(reasoning_mode=reasoning_for(mode), pricing={"input_per_million": str(rate[0]), "cached_input_per_million": str(rate[1]), "output_per_million": str(rate[2]), "currency": "USD"}, capabilities={"images": not mode.startswith("gateway:"), "workspace":mode.startswith(("codex:","codex-browser:"))}, description={"gpt-6.1-sol":"Codex workspace · reasoning, terminal and files" if mode.startswith(("codex:","codex-browser:")) else "Advanced coding · Responses API", "gpt-6-astra":"Codex workspace · highest capability" if mode.startswith(("codex:","codex-browser:")) else "Advanced reasoning · Responses API", "gpt-4o-mini": "Everyday · lowest cost", "gpt-4.1-mini": "Balanced · coding and instructions", "gpt-4.1": "Advanced · complex coding", "gpt-4o": "General purpose"}[model])
-    from .gateway import CATALOG, SUPPORTED, connected
-    from decimal import Decimal
-    for item in CATALOG['models']:
-        price = item['pricing']
-        supported = item['id'] in SUPPORTED
-        result.append({'id':'gateway:'+item['id'],'provider':item['owned_by'],'engine':'gateway','model':item['id'],'label':item['name'],
-            'available':supported and connected(), 'unavailable_reason':None if supported and connected() else 'Provider adapter pending rate verification.' if not supported else 'Connect AI Gateway to use this model.',
-            'description':'Via AI Gateway', 'pricing':{'input_per_million':service_amount(Decimal(price['input'])*1_000_000),'output_per_million':service_amount(Decimal(price['output'])*1_000_000),'cached_input_per_million':service_amount(Decimal(price.get('input_cache_read',price['input']))*1_000_000),'currency':'USD'}, 'pricing_verified_at':CATALOG['verified_at']})
+    result.extend(routed_catalog())
     return result
+
+
+def routed_catalog() -> list[dict]:
+    """Models from Vercel AI Gateway and OpenRouter, each priced at its cheaper connected route."""
+    from . import gateway, model_router
+    from .retail import service_amount
+    model_router.sync()  # At most every few hours; failures keep the previous catalog.
+    snapshot = {item['id'] for item in gateway.CATALOG['models']}
+    rows = []
+    for model in sorted(model_router.entries()):
+        info = model_router.summary(model)
+        selected = info['selected']
+        # Unconnected routes would flood the list; keep the pinned snapshot as connection hints.
+        if not selected and model not in snapshot:
+            continue
+        shown = selected or info['routes'][0]
+        if selected:
+            description = 'Via ' + selected['label']
+            if info['saving_percent']:
+                description += f" · {info['saving_percent']}% cheaper than the other route"
+            elif len(info['routes']) > 1:
+                description += ' · same price on both routes'
+        else:
+            description = 'Connect ' + ' or '.join(row['label'] for row in info['routes']) + ' to use this model.'
+        price = lambda row: {'input_per_million': service_amount(row['input_per_million']), 'cached_input_per_million': service_amount(row['cached_input_per_million']),
+                             'output_per_million': service_amount(row['output_per_million']), 'currency': 'USD'}
+        rows.append({'id': 'gateway:' + model, 'provider': info['owner'], 'engine': 'gateway', 'model': model, 'label': info['name'],
+                     'available': bool(selected), 'unavailable_reason': None if selected else description,
+                     'description': description, 'pricing': price(shown), 'pricing_verified_at': shown['prices_from'],
+                     'route': selected['route'] if selected else None, 'saving_percent': info['saving_percent'],
+                     'routes': [{'route': row['route'], 'label': row['label'], 'connected': row['connected'], 'selected': row is selected,
+                                 'pricing': price(row), 'prices_from': row['prices_from']} for row in info['routes']],
+                     'capabilities': {'images': False, 'workspace': False}})
+    return rows
 
 
 def reasoning_for(model_id):

@@ -37,14 +37,15 @@ def probe(*, check_local=False):
     version = _installed()
     cloud_key = bool(os.environ.get("OPENAI_API_KEY"))
     gateway = os.environ.get("SYNVIO_ENABLE_GATEWAY") == "1" and bool(os.environ.get("VERCEL_OIDC_TOKEN") or os.environ.get("AI_GATEWAY_API_KEY"))
+    openrouter = bool(os.environ.get("OPENROUTER_API_KEY", "").strip()) and os.environ.get("SYNVIO_ENABLE_OPENROUTER", "1") != "0"
     local = _ollama_reachable() if check_local else None
     missing = []
     if not version:
         missing.append("The openjarvis package is not installed.")
-    if not (cloud_key or gateway or local):
-        missing.append("No model access: set OPENAI_API_KEY, enable the AI Gateway, or run a local Ollama server.")
+    if not (cloud_key or gateway or openrouter or local):
+        missing.append("No model access: set OPENAI_API_KEY, enable the AI Gateway, add OPENROUTER_API_KEY, or run a local Ollama server.")
     return {
-        "installed": version, "engines": {"cloud_openai": cloud_key, "ai_gateway": gateway, "local_ollama": local},
+        "installed": version, "engines": {"cloud_openai": cloud_key, "ai_gateway": gateway, "openrouter": openrouter, "local_ollama": local},
         "research_ready": not missing, "missing": missing,
     }
 
