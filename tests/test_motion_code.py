@@ -151,3 +151,44 @@ def test_the_plan_picks_skills_and_the_code_call_gets_them(client, drafted):
     assert "Skills available:" in drafted.plans[0][1].content and "- easing:" in drafted.plans[0][1].content
     ask = drafted[0]["messages"][1].content
     assert "Skills chosen for this piece" in ask and "Easing curves" in ask and "no-such-skill" not in ask
+
+
+COMPOSITION_MODULE = """import { AbsoluteFill, useCurrentFrame, interpolate } from 'remotion'
+export const composition = { durationInFrames: 300, fps: 30 }
+export default function Video() {
+  const frame = useCurrentFrame()
+  return <AbsoluteFill style={{ background: '#111', opacity: interpolate(frame, [0, 30], [0, 1]) }} />
+}"""
+
+
+@pytest.fixture
+def composed(monkeypatch, catalog):
+    calls = []
+
+    def generate(self, messages, *, model, **kwargs):
+        calls.append(messages)
+        if "senior motion designer" in messages[0].content:
+            content = {"direction": "**Concept** Three scenes of kinetic type.", "skills": [], "engine": "remotion"}
+        else:
+            content = {"title": "Type", "summary": "Words arrive.", "code": COMPOSITION_MODULE}
+        return {"content": json.dumps(content), "usage": {"prompt_tokens": 100, "completion_tokens": 50, "synvio_cost_usd": "0.0005"}}
+    monkeypatch.setattr(model_router.RoutedEngine, "generate", generate)
+    return calls
+
+
+def test_the_plan_can_choose_a_remotion_composition(client, composed):
+    login(client)
+    reply = client.post("/api/motion/draft", json=body(request_id="8" * 32, prompt="Kinetic typography in three scenes")).json()
+    assert reply["engine"] == "remotion" and reply["code"] == COMPOSITION_MODULE
+    assert "Remotion composition" in composed[1][0].content and "export default function Video" in composed[1][0].content
+    assert reply["messages"][-1]["motion"]["engine"] == "remotion"
+
+
+def test_a_chosen_engine_wins_and_its_contract_is_checked(client, composed):
+    login(client)
+    # Asked for the canvas engine, the composition module does not follow its contract.
+    assert client.post("/api/motion/draft", json=body(request_id="9" * 32, engine="canvas")).status_code == 502
+    assert "Remotion" not in composed[-1][0].content
+    reply = client.post("/api/motion/draft", json=body(request_id="a" * 32, engine="remotion", previous_code=COMPOSITION_MODULE, error="x is not defined"))
+    assert reply.status_code == 200 and reply.json()["engine"] == "remotion"
+    assert client.post("/api/motion/draft", json=body(request_id="b" * 32, engine="flash")).status_code == 422

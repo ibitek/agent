@@ -5,6 +5,7 @@ import { getJSON } from './api.js'
 import { imageTypes, readReferenceImage } from './imageAssets.js'
 import KaeliaMark from './KaeliaMark.jsx'
 import { MOTION_RATIOS, loadThree, motionPlayerDocument } from './motionRuntime.js'
+import { REMOTION_LICENSE, compositionPlayerDocument, loadRemotion } from './compositionRuntime.js'
 
 const IDEAS = [
   { label: '3D logo spin', text: 'A glossy 3D logo mark extruded with bevels, rotating smoothly 360° around its vertical axis on a dark studio background with soft rim light. Seamless loop.' },
@@ -35,6 +36,8 @@ export function savedMotionVersions(messages) {
   return (messages || []).filter(item => item.role === 'assistant' && item.motion?.code)
     .map(item => ({ ...item.motion, id: item.id, image: null })).slice(-12)
 }
+const ENGINES = { auto: 'Auto (Kaelia picks)', canvas: 'Canvas & 3D', remotion: 'Composition (Remotion)' }
+const engineOf = item => item?.engine === 'remotion' ? 'remotion' : 'canvas'
 const clock = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}.${Math.floor((value % 1) * 10)}`
 
 export default function MotionCode({ transfer, onTransfer, conversationId, saved, onSaved }) {
@@ -44,21 +47,30 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
   const [player, setPlayer] = useState({ ready: false, playing: false, t: 0, duration: 5, loop: false })
   const [recording, setRecording] = useState(false), [download, setDownload] = useState(null)
   const [showCode, setShowCode] = useState(false), [codeDraft, setCodeDraft] = useState('')
+  const [engineChoice, setEngineChoice] = useState('auto'), [playerEngine, setPlayerEngine] = useState('canvas'), [exportProgress, setExportProgress] = useState(null)
+  const playerEngineRef = useRef('canvas')
   const frame = useRef(null), booted = useRef(false), pending = useRef(null), repairs = useRef(new Map()), transferSeen = useRef(null), ownConversation = useRef(null)
   const version = versions[current]
-  const srcDoc = useMemo(() => motionPlayerDocument(), [])
+  const srcDoc = useMemo(() => playerEngine === 'remotion' ? compositionPlayerDocument() : motionPlayerDocument(), [playerEngine])
   const [width, height] = MOTION_RATIOS[version?.ratio || ratio]
 
   const send = useCallback(message => frame.current?.contentWindow?.postMessage({ target: 'kaelia-motion', ...message }, '*'), [])
   const load = useCallback(async item => {
     setRuntimeError(''); setPlayer(value => ({ ...value, ready: false, playing: false, t: 0 }))
     const [w, h] = MOTION_RATIOS[item.ratio]
-    let three = null
-    // Only modules that use THREE need the 3D engine (about 750 KB, fetched once).
-    if (/\bTHREE\b/.test(item.code)) {
-      try { three = await loadThree() } catch (cause) { setRuntimeError(cause.message); return }
+    const engine = engineOf(item)
+    let three = null, bundle = null
+    try {
+      // Only modules that use THREE need the 3D engine (about 750 KB); compositions need Remotion (fetched once).
+      if (engine === 'remotion') bundle = await loadRemotion()
+      else if (/\bTHREE\b/.test(item.code)) three = await loadThree()
+    } catch (cause) { setRuntimeError(cause.message); return }
+    const message = { type: 'load', code: item.code, width: w, height: h, image: item.image || null, svg: item.svg || null, three, bundle }
+    if (engine !== playerEngineRef.current) {
+      // Another engine needs its own player document: the new iframe boots and then receives this load.
+      playerEngineRef.current = engine; booted.current = false; pending.current = message; setPlayerEngine(engine)
+      return
     }
-    const message = { type: 'load', code: item.code, width: w, height: h, image: item.image || null, svg: item.svg || null, three }
     if (booted.current) send(message); else pending.current = message
   }, [send])
 
@@ -83,6 +95,7 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
       const reply = await getJSON('/api/motion/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         request_id, prompt: text, ratio: base?.ratio || ratio, has_image: Boolean(picture), images: picture ? [picture] : [], svg: outline, from_chat: fromChat,
         previous_code: base?.code || null, original_prompt: base?.prompt || null, error: fixError || null,
+        engine: base ? engineOf(base) : engineChoice,
         conversation_id: ownConversation.current || conversationId || null }) })
       // A version remembers the request it started from, so later revisions keep that intent.
       const item = { ...reply, id: request_id + '-reply', prompt: base?.prompt || text, change: base ? text : null, image: picture, svg: outline,
@@ -103,9 +116,10 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
       if (data.type === 'booted') { booted.current = true; if (pending.current) { send(pending.current); pending.current = null } }
       else if (data.type === 'ready') { setPlayer({ ready: true, playing: true, t: 0, duration: data.duration, loop: data.loop }); send({ type: 'play', from: 0 }) }
       else if (data.type === 'time') setPlayer(value => ({ ...value, t: data.t, playing: data.playing }))
-      else if (data.type === 'recorded') { setRecording(false); setDownload({ url: URL.createObjectURL(data.blob), extension: data.extension }) }
+      else if (data.type === 'render-progress') setExportProgress(data.progress)
+      else if (data.type === 'recorded') { setRecording(false); setExportProgress(null); setDownload({ url: URL.createObjectURL(data.blob), extension: data.extension }) }
       else if (data.type === 'error') {
-        setRecording(false); setRuntimeError(data.message)
+        setRecording(false); setExportProgress(null); setRuntimeError(data.message)
         setPlayer(value => ({ ...value, playing: false }))
       }
     }
@@ -183,6 +197,7 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
       <div className="motion-ideas">{IDEAS.map(idea => <button key={idea.label} type="button" disabled={busy} onClick={() => setPrompt(idea.text)}>{idea.label}</button>)}</div>
       <div className="motion-options">
         <label>Format<select value={ratio} disabled={busy} onChange={event => setRatio(event.target.value)}>{Object.keys(MOTION_RATIOS).map(item => <option key={item}>{item}</option>)}</select></label>
+        <label title="Canvas & 3D: real 3D, particles, generative art. Composition: React scenes, typography and transitions, rendered with Remotion.">Engine<select value={engineChoice} disabled={busy} onChange={event => setEngineChoice(event.target.value)}>{Object.entries(ENGINES).map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select></label>
         <label className="motion-ref">{reference ? <><img src={reference} alt="Reference"/><button type="button" aria-label="Remove reference" onClick={() => { setReference(null); setVector(null) }}><X size={12}/></button></> : <><ImagePlus size={15}/>Reference image</>}
           {!reference && <input type="file" accept={[...imageTypes, 'image/svg+xml'].join(',')} hidden onChange={attach}/>}</label>
       </div>
@@ -196,7 +211,7 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
       {versions.length > 0 && <div className="motion-versions">
         <span>Versions</span>
         <ol>{versions.map((item, index) => <li key={item.id}><button type="button" aria-current={index === current} disabled={busy} onClick={() => { setCurrent(index); setCodeDraft(item.code); setDownload(null); load(item) }}>
-          <b>{item.title}</b><small>{item.manual ? 'Edited by you' : item.fixed ? 'Auto-fixed' : item.model}{item.cost_usd ? ` · $${Number(item.cost_usd).toFixed(4)}` : ''}</small>
+          <b>{item.title}</b><small>{engineOf(item) === 'remotion' ? 'Composition · ' : ''}{item.manual ? 'Edited by you' : item.fixed ? 'Auto-fixed' : item.model}{item.cost_usd ? ` · $${Number(item.cost_usd).toFixed(4)}` : ''}</small>
         </button></li>).reverse()}</ol>
       </div>}
       <p className="motion-note">Kaelia writes the animation as code and your browser renders it, so previews and video exports cost nothing beyond the drafting call.</p>
@@ -204,7 +219,7 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
 
     <div className="motion-code-main">
       <div className="motion-stage" style={{ aspectRatio: `${width} / ${height}` }}>
-        <iframe ref={frame} title="Motion preview" sandbox="allow-scripts" srcDoc={srcDoc}/>
+        <iframe key={playerEngine} ref={frame} title="Motion preview" sandbox="allow-scripts" srcDoc={srcDoc}/>
         {!version && !busy && <div className="motion-empty"><Sparkles size={22}/><strong>Describe a motion and press Generate</strong><span>2D or real 3D, loops, typography, product shots.</span></div>}
         {busy && <div className="motion-busy"><LoaderCircle className="spin" size={20}/>{status === 'fixing' ? 'The first version hit an error. Kaelia is fixing it…' : 'Kaelia is writing your animation…'}</div>}
       </div>
@@ -214,8 +229,8 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
         <input type="range" aria-label="Timeline" min={0} max={player.duration} step={0.01} value={Math.min(player.t, player.duration)} disabled={!player.ready || recording}
           onChange={event => send({ type: 'seek', t: Number(event.target.value) })}/>
         <output>{clock(player.t)} / {clock(player.duration)}{player.loop ? ' · loop' : ''}</output>
-        <button type="button" className="motion-record" disabled={!player.ready || recording} onClick={() => { setDownload(null); setRecording(true); send({ type: 'record' }) }}>
-          {recording ? <><LoaderCircle className="spin" size={14}/>Recording…</> : <><Download size={14}/>Export video</>}</button>
+        <button type="button" className="motion-record" disabled={!player.ready || recording} onClick={() => { setDownload(null); setRecording(true); setExportProgress(null); send({ type: 'record', licenseKey: REMOTION_LICENSE }) }}>
+          {recording ? <><LoaderCircle className="spin" size={14}/>{exportProgress == null ? 'Recording…' : `Rendering ${Math.round(exportProgress * 100)}%`}</> : <><Download size={14}/>Export video</>}</button>
         {download && <a className="motion-download" href={download.url} download={`kaelia-motion.${download.extension}`}><Check size={14}/>Download .{download.extension}</a>}
       </div>}
       {runtimeError && <div className="motion-runtime-error" role="alert"><Warning size={14}/><div><b>The animation stopped with an error.</b><pre>{runtimeError}</pre>

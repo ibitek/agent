@@ -134,6 +134,41 @@ export function render({ renderer, scene, camera, pivot, eyes }, t) {
 }
 """
 
+COMPOSITION = """You write one Remotion composition (React + Remotion) as a single JavaScript module with JSX for Kaelia's player.
+It is previewed with @remotion/player and exported to MP4 in the browser, frame by frame.
+
+Contract (follow exactly):
+- export const composition = { durationInFrames: <frames>, fps: 30 };   // 2-60 s; as long as the story needs, never default to 5 s
+- export default function Video({ image, svg }) { ... }                  // the whole piece; width and height come from useVideoConfig()
+  `image` is the optional reference as a data URL (use <Img src={image} />), `svg` the optional exact SVG logo markup as a string.
+
+Imports allowed (nothing else exists):
+  import React, { useMemo } from 'react'
+  import { AbsoluteFill, Sequence, Series, Img, interpolate, spring, Easing, useCurrentFrame, useVideoConfig, random, interpolateColors } from 'remotion'
+  import { TransitionSeries, linearTiming, springTiming } from '@remotion/transitions'
+  import { fade } from '@remotion/transitions/fade'      // also slide, wipe, flip, clock-wipe, none
+  import { Rect, Circle, Triangle, Star, Ellipse } from '@remotion/shapes'
+  import { noise2D, noise3D } from '@remotion/noise'
+  import { evolvePath, interpolatePath, getLength } from '@remotion/paths'
+
+Rules:
+- Everything is a function of useCurrentFrame(): no useState animation, no setTimeout, no requestAnimationFrame, no Date,
+  no Math.random (use random('seed') from remotion). The same frame must always render the same picture.
+- Structure the piece with <Sequence from={...} durationInFrames={...}> or <TransitionSeries> scenes; each scene its own small component.
+- Animate with spring({ frame, fps, config: { damping: 12-200 } }) and interpolate(frame, [a, b], [x, y], { extrapolateLeft: 'clamp',
+  extrapolateRight: 'clamp', easing: Easing.bezier(...) }). Stagger lists and letters by a few frames each.
+- Style with inline styles only. Use system-ui / sans-serif fonts (no external fonts, images or network). Size text from the frame
+  height so every format works, keep it inside a 10% safe margin, contrast at least 4.5:1.
+- An SVG logo: render it with <div dangerouslySetInnerHTML={{ __html: svg }} /> inside a sized box (never redraw it) and animate the box.
+- Aim for the polish of a professional motion-design piece: several beats over the whole duration, layered depth (background,
+  midground, hero, foreground), one palette with one accent, secondary motion, a clear hero moment, a clean ending.
+- Write title and summary in the language of the user's request. Keep the module under 30,000 characters, readable, with short comments.
+
+Reply with JSON only: {"title": "<short title>", "summary": "<one sentence on what it shows>", "code": "<the module>"}"""
+
+ENGINES = ("canvas", "remotion")
+
+
 class Draft(BaseModel):
     prompt: str = Field(min_length=3, max_length=3500)
     ratio: str = Field(default="16:9", pattern=r"^(?:16:9|9:16|1:1|4:5)$")
@@ -150,6 +185,8 @@ class Draft(BaseModel):
     conversation_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     # Started by Kaelia's motion tool from a chat reply: the user's message is already in the chat.
     from_chat: bool = False
+    # canvas: the setup/render module (2D, real 3D with three.js); remotion: a React composition; auto: the plan picks.
+    engine: str = Field(default="auto", pattern=r"^(?:auto|canvas|remotion)$")
 
 
 def motion_model():
@@ -161,7 +198,7 @@ def motion_model():
     return resolved
 
 
-def messages_for(body, can_see=False, direction=None, guidance=None):
+def messages_for(body, can_see=False, direction=None, guidance=None, engine="canvas"):
     """The original request (with the reference image when the model can see it), then the revision or repair."""
     from openjarvis.core.types import Message, Role
     width, height = RATIOS[body.ratio]
@@ -176,13 +213,15 @@ def messages_for(body, can_see=False, direction=None, guidance=None):
     revising = bool(body.previous_code) and not body.error
     first = (body.original_prompt or body.prompt) if body.previous_code else body.prompt
     ask = f"Canvas: {width}x{height} ({body.ratio}). Reference image provided: {note}.\nRequest: {first}"
-    if body.svg:
+    if body.svg and engine == "remotion":
+        ask += "\nThe reference is also an exact SVG logo, passed to Video as `svg`; render that markup, never redraw it:\n```svg\n" + body.svg + "\n```"
+    elif body.svg:
         ask += "\nThe reference is also an exact SVG vector, passed to setup() as `svg`; build the logo from it:\n```svg\n" + body.svg + "\n```\nA tested module that extrudes an SVG logo; adapt it to the request and keep its SVG parsing:\n```js\n" + SVG_EXAMPLE + "```"
     if direction:
         ask += "\n\nArt direction to follow closely (timing, camera, palette, techniques):\n" + direction
     if guidance:
         ask += "\n\nSkills chosen for this piece; apply them:\n\n" + "\n\n".join(guidance)
-    items =[Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
+    items =[Message(role=Role.SYSTEM, content=COMPOSITION if engine == "remotion" else CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
     if body.previous_code:
         items.append(Message(role=Role.ASSISTANT, content=json.dumps({"title": "Current version", "summary": "", "code": body.previous_code})))
         follow = (f"The module failed in the player with this error:\n{body.error}\nFix the cause and return the full corrected module."
@@ -211,7 +250,7 @@ def remember(store, body, reply):
     verb = ("Poprawiłam animację" if polish else "I revised the animation") if body.previous_code and not body.error else (
         "Naprawiłam animację" if polish else "I fixed the animation") if body.error else (
         "Gotowe, oto animacja" if polish else "Here is the animation")
-    motion = {key: reply.get(key) for key in ("title", "summary", "code", "model", "route", "ratio", "cost_usd")}
+    motion = {key: reply.get(key) for key in ("title", "summary", "code", "model", "route", "ratio", "cost_usd", "engine")}
     motion["svg"] = body.svg
     motion["prompt"] = body.original_prompt or body.prompt if body.previous_code else body.prompt
     assistant = {"id": body.request_id + "-reply", "role": "assistant", "kind": "motion",
@@ -230,7 +269,9 @@ the user's request, as short Markdown: **Concept**, **Look** (palette with hex c
 **Camera**, **Timeline** (beats with seconds across the whole duration, 8-30 s unless the user asks otherwise; never default to 5 s),
 **Techniques** (what to render with: 2D canvas layers, three.js with bloom, particles, easing). Be concrete and ambitious, under
 1,500 characters, never mention code errors. When skills are listed, also pick up to three that fit this piece.
-Reply with JSON only: {"direction": "<markdown>", "skills": ["<skill name>", ...]}"""
+Pick the engine: "remotion" (React composition: typography, several scenes with transitions, UI and product explainers,
+captions, longer edited pieces) or "canvas" (real 3D with three.js, extruded logos, particles, generative and shader-like art).
+Reply with JSON only: {"direction": "<markdown>", "skills": ["<skill name>", ...], "engine": "remotion|canvas"}"""
 
 
 def plan_messages(body, can_see, skill_index=""):
@@ -274,13 +315,30 @@ def skill_index_for_motion():
     return "\n".join(part for part in (index_text(store, "motion"), index_text(store, "design")) if part)
 
 
-def parse(content):
+def parse_engine(content):
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        return None
+    value = data.get("engine") if isinstance(data, dict) else None
+    return value if value in ENGINES else None
+
+
+def follows_contract(code, engine):
+    if not isinstance(code, str) or not 40 <= len(code) <= MAX_CODE:
+        return False
+    if engine == "remotion":
+        return "export default" in code and "export const composition" in code
+    return "export function render" in code and "export function setup" in code
+
+
+def parse(content, engine="canvas"):
     try:
         data = json.loads(content)
     except (TypeError, ValueError):
         raise HTTPException(502, "The model returned an unreadable draft. Nothing was applied; try again.") from None
     code = data.get("code") if isinstance(data, dict) else None
-    if not isinstance(code, str) or not 40 <= len(code) <= MAX_CODE or "export function render" not in code or "export function setup" not in code:
+    if not follows_contract(code, engine):
         raise HTTPException(502, "The model's code does not follow the motion contract. Nothing was applied; try again.")
     return {"title": str(data.get("title") or "Motion")[:80], "summary": str(data.get("summary") or "")[:300], "code": code}
 
@@ -313,6 +371,7 @@ async def draft(body: Draft):
         with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
             meter = MeteredEngine(engine, model, budget, persist)
             direction, guidance = None, []
+            engine = body.engine if body.engine != "auto" else None
             if not body.error:
                 # First a short art direction (choosing skills from the library), then the code that follows it.
                 try:
@@ -323,19 +382,21 @@ async def draft(body: Draft):
                     plan = meter.generate(plan_messages(body, can_see, index), model=model, max_tokens=2500, temperature=0.6, response_format={"type": "json_object"})
                     direction = parse_direction(plan.get("content"))
                     guidance = skill_guidance(parse_skills(plan.get("content"))) if index else []
+                    engine = engine or parse_engine(plan.get("content"))
                 except (ValueError, TypeError, KeyError):
                     direction = None
-            result = meter.generate(messages_for(body, can_see, direction, guidance), model=model, max_tokens=16000, temperature=0.3, response_format={"type": "json_object"})
-            return (result, direction), meter.summary()
+            engine = engine or "canvas"  # repairs of older versions and plans without a choice keep the canvas engine
+            result = meter.generate(messages_for(body, can_see, direction, guidance, engine), model=model, max_tokens=16000, temperature=0.3, response_format={"type": "json_object"})
+            return (result, direction, engine), meter.summary()
     try:
-        (result, direction), cost = await asyncio.to_thread(run)
+        (result, direction, engine), cost = await asyncio.to_thread(run)
     except BudgetExceeded as exc:
         raise HTTPException(409, str(exc)) from None
     except Exception as exc:
         if getattr(exc, "releases_reservation", False):
             raise HTTPException(402, str(exc)) from None
         raise
-    reply = {**parse(result.get("content")), "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
+    reply = {**parse(result.get("content"), engine), "engine": engine, "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
              "cost_usd": cost.get("service_estimated_cost_usd"), "saw_reference": can_see, "direction": direction}
     # The chat conversation is the durable history; a short lock keeps a parallel chat reply from overwriting it.
     lock = store.key("conversation-lock", body.conversation_id or body.request_id)

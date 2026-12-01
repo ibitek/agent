@@ -24,3 +24,28 @@ export { SimplexNoise } from 'three/addons/math/SimplexNoise.js'`
 await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, bundle: true, format: 'esm',
   minify: true, legalComments: 'eof', outfile: join(target, 'three.bundle.js'), logLevel: 'warning' })
 copyFileSync(join(root, 'node_modules', 'three', 'LICENSE'), join(target, 'LICENSE'))
+
+// Remotion compositions: React, Remotion, the player, transitions, shapes, noise, paths, the in-browser
+// renderer and the JSX compiler, as one module for the sandboxed composition player.
+const remotionTarget = join(root, 'public', 'vendor', 'remotion')
+mkdirSync(remotionTarget, { recursive: true })
+const remotionEntry = `export * as React from 'react'
+export { createRoot } from 'react-dom/client'
+export * as remotion from 'remotion'
+export { Player } from '@remotion/player'
+export * as transitions from '@remotion/transitions'
+export { fade } from '@remotion/transitions/fade'
+export { slide } from '@remotion/transitions/slide'
+export { wipe } from '@remotion/transitions/wipe'
+export { flip } from '@remotion/transitions/flip'
+export { clockWipe } from '@remotion/transitions/clock-wipe'
+export { none } from '@remotion/transitions/none'
+export * as shapes from '@remotion/shapes'
+export * as noise from '@remotion/noise'
+export * as paths from '@remotion/paths'
+export { renderMediaOnWeb, canRenderMediaOnWeb } from '@remotion/web-renderer'
+export { transform } from 'sucrase'`
+await build({ stdin: { contents: remotionEntry, resolveDir: root, loader: 'js' }, bundle: true, format: 'esm', platform: 'browser',
+  define: { 'process.env.NODE_ENV': '"production"' }, minify: true, legalComments: 'eof',
+  outfile: join(remotionTarget, 'remotion.bundle.js'), logLevel: 'warning' })
+copyFileSync(join(root, 'node_modules', 'remotion', 'LICENSE.md'), join(remotionTarget, 'LICENSE.md'))
