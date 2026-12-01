@@ -45,6 +45,9 @@ Rules:
   with small bevels, a material in path.color, each path slightly in front of the previous one (z += depth) so layers keep
   their SVG order. Put everything in a group, flip it (group.scale.y = -1), call group.updateMatrixWorld(true), centre it
   with a Box3 and scale it to fit.
+  Give it real depth: a large soft bevel on the main body (rounded like a pillow), dark inset panels as glossy glass sunk
+  into the body, and small features such as eyes as separate emissive pieces floating in front of the panel (they may bob
+  or blink) instead of flat colour on colour. The example below does this.
 - When a reference image is attached it is the user's own artwork: trace its silhouette, proportions, colours and details
   faithfully (shape by shape) instead of inventing a different mark, and keep it recognisable in every frame.
 - Make curves look smooth and rounded, never faceted: curveSegments >= 48, bevelEnabled with bevelSegments >= 8,
@@ -56,8 +59,7 @@ Reply with JSON only: {"title": "<short title>", "summary": "<one sentence on wh
 
 
 # A working module for an SVG logo (tested in the player); the model adapts it instead of guessing the API.
-SVG_EXAMPLE = """export const duration = 8
-export const loop = true
+SVG_EXAMPLE = """export const loop = true
 export function setup({ canvas, width, height, THREE, svg }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true })
   renderer.setSize(width, height, false)
@@ -67,31 +69,58 @@ export function setup({ canvas, width, height, THREE, svg }) {
   const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 100)
   camera.position.set(0, 0, 9)
   const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(-4, 3, 5); scene.add(key)
-  const logo = new THREE.Group()
-  let z = 0
+  const logo = new THREE.Group(), eyes = []
+  let front = 0, headBack = 0, headFront = 0, screenFront = 0
+  const extrude = (shape, depth, bevel) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 12, curveSegments: 48 })
+  const put = (geometry, material, back) => {
+    geometry.computeBoundingBox()
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.position.z = back - geometry.boundingBox.min.z
+    logo.add(mesh)
+    return { mesh, front: back + geometry.boundingBox.max.z - geometry.boundingBox.min.z }
+  }
   for (const path of new THREE.SVGLoader().parse(svg).paths) {
     const style = path.userData.style
-    const material = new THREE.MeshPhysicalMaterial({ color: path.color, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 })
-    const geometries = []
-    if (style.fill && style.fill !== 'none') for (const shape of THREE.SVGLoader.createShapes(path))
-      geometries.push(new THREE.ExtrudeGeometry(shape, { depth: 2, bevelEnabled: true, bevelSize: 0.6, bevelThickness: 0.6, bevelSegments: 8, curveSegments: 48 }))
+    const colour = new THREE.Color(path.color), lum = colour.r * 0.3 + colour.g * 0.59 + colour.b * 0.11
+    if (style.fill && style.fill !== 'none') for (const shape of THREE.SVGLoader.createShapes(path)) {
+      const size = new THREE.Box2(); shape.getPoints(12).forEach(p => size.expandByPoint(p))
+      const w = size.max.x - size.min.x
+      if (lum < 0.12 && w > 20) {
+        // the screen: dark glass sunk into the head, so the face has a centre
+        const m = new THREE.MeshPhysicalMaterial({ color: path.color, roughness: 0.05, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03 })
+        const r = put(extrude(shape, 1, 1), m, headFront - 2.5); screenFront = r.front
+      } else if (lum > 0.8 && w < 10) {
+        // an eye: its own glowing piece that floats in front of the screen
+        const m = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.9, roughness: 0.3 })
+        const r = put(extrude(shape, 1.5, 0.8), m, screenFront + 3.5); eyes.push(r.mesh)
+      } else if (lum > 0.8) {
+        // the head: a soft pillow, rounded all around
+        const m = new THREE.MeshPhysicalMaterial({ color: path.color, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 })
+        headBack = front - 1
+        const r = put(extrude(shape, 5, 4), m, headBack); front = headFront = r.front
+      } else {
+        const m = new THREE.MeshPhysicalMaterial({ color: path.color, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 })
+        const ear = colour.r > colour.b + 0.2
+        const r = put(extrude(shape, ear ? 4 : 2, ear ? 1.6 : 0.8), m, ear ? headBack + 2 : front - 0.5)
+        if (!ear) front = r.front
+      }
+    }
     if (style.stroke && style.stroke !== 'none') for (const sub of path.subPaths) {
       const geometry = THREE.SVGLoader.pointsToStroke(sub.getPoints(64), style)
-      if (geometry) geometries.push(geometry)
+      if (geometry) put(geometry, new THREE.MeshPhysicalMaterial({ color: style.stroke, roughness: 0.35, clearcoat: 0.8 }), front - 0.5)
     }
-    for (const geometry of geometries) { const mesh = new THREE.Mesh(geometry, material); mesh.position.z = z; logo.add(mesh) }
-    z += 2.2
   }
   logo.scale.set(0.05, -0.05, 0.05)
   logo.updateMatrixWorld(true)
   const box = new THREE.Box3().setFromObject(logo), centre = box.getCenter(new THREE.Vector3())
   logo.position.sub(centre)
   const pivot = new THREE.Group(); pivot.add(logo); scene.add(pivot)
-  return { renderer, scene, camera, pivot }
+  return { renderer, scene, camera, pivot, eyes }
 }
-export function render({ renderer, scene, camera, pivot }, t) {
+export function render({ renderer, scene, camera, pivot, eyes }, t) {
   const a = (t / duration) * Math.PI * 2
   pivot.rotation.set(-0.12, Math.sin(a) * 0.6, -0.1)
+  eyes.forEach((eye, i) => { eye.position.y = (eye.userData.y ??= eye.position.y) + Math.sin(a * 2 + i) * 0.6; eye.scale.y = (t % 4) > 3.85 ? 0.12 : 1 })
   renderer.render(scene, camera)
 }
 """
