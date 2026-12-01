@@ -143,6 +143,12 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
     setPrompt(transfer.text)
     if (transfer.frame) setReference(transfer.frame)
     onTransfer?.(transfer)
+    // A plan from the chat only fills in the brief and the reference; the owner presses Generate.
+    if (transfer.plan) {
+      if (transfer.logo) kaeliaLogoReference().then(logo => { setReference(logo.url); setVector(logo.svg) }).catch(() => {})
+      else if (transfer.frame) setVector(null)
+      return
+    }
     if (status === 'drafting' || status === 'fixing') return
     const start = (image, svg) => draft({ text: transfer.text, base: version && transfer.revise ? version : null, image, svg, fromChat: Boolean(transfer.fromChat) })
     // Kaelia's motion tool can ask for her own logo as the reference.

@@ -497,7 +497,7 @@ async def send(body: Send):
                             from .platform_tools import validate as validate_tool
                             call = None if read_only else validate_tool(action)
                             if call:
-                                return {"action": "tool", "tool": call, "text": str(action.get("text") or "")[:600]}, meter.summary()
+                                return {"action": "tool", "tool": call, "text": str(action.get("text") or "")[:2500 if call["name"] == "motion" else 600]}, meter.summary()
                             if index == 3:
                                 raise HTTPException(502, "The assistant returned an invalid tool call. Nothing was run.")
                             messages.append(EngineMessage(role=Role.ASSISTANT, content=json.dumps(action)))

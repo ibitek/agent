@@ -101,8 +101,9 @@ export default function ChatApp(){
       setDetails(true);setTab('browser');setPrompt('');setError('')
       return
     }
-    const motionTabRequest=tab==='video'&&videoMode==='motion'&&prompt.trim().length>2&&!prompt.trim().startsWith('/')
-    const videoAction=motionTabRequest?{type:'motion',text:prompt.trim()}:videoStudioAction(prompt,tab==='video')
+    // Motion requests go to Kaelia, who plans the animation first; nothing is routed straight to the generator.
+    const found=videoStudioAction(prompt,tab==='video')
+    const videoAction=found?.type==='motion'?null:found
     if(videoAction){
       if(videoAction.text?.length>3500){setError('Shorten the scene description to 3,500 characters.');return}
       if(videoAction.type==='motion'){
@@ -192,7 +193,7 @@ export default function ChatApp(){
       if(tool.name==='motion'){
         if(!openVideoStudio('motion'))return
         // An image attached to the chat message is the reference; otherwise the Kaelia logo when asked for.
-        setMotionTransfer({id:uuid(),text:args.prompt,frame:attachments[0],logo:Boolean(args.use_kaelia_logo)&&!attachments.length,revise:Boolean(args.revise),fromChat:true})
+        setMotionTransfer({id:uuid(),text:args.prompt,frame:attachments[0],logo:Boolean(args.use_kaelia_logo)&&!attachments.length,revise:Boolean(args.revise),fromChat:true,plan:true})
       }else if(tool.name==='set_model'){
         const wanted=String(args.model||'').toLowerCase(),usable=models.filter(item=>item.available!==false)
         const found=usable.find(item=>item.id.toLowerCase()===wanted)||usable.find(item=>(item.label||'').toLowerCase()===wanted)||
@@ -244,7 +245,7 @@ export default function ChatApp(){
   },[])
   const completeMotionTransfer=useCallback((transfer)=>{
     setMotionTransfer(current=>current?.id===transfer.id?null:current)
-    setVideoNotice(transfer.version?'':'Kaelia is writing the motion…')
+    setVideoNotice(transfer.version?'':transfer.plan?'The plan is in Motion. Press Generate when it looks right.':'Kaelia is writing the motion…')
   },[])
   // Motion drafts are saved in the conversation by the server; show them in the chat right away.
   const saveMotion=useCallback(reply=>{
