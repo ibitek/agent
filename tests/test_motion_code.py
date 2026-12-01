@@ -63,3 +63,47 @@ def test_without_a_connected_gateway_nothing_is_called(client, monkeypatch):
     monkeypatch.setattr(model_router.RoutedEngine, "generate", lambda *args, **kwargs: pytest.fail("No model call expected"))
     reply = client.post("/api/motion/draft", json=body())
     assert reply.status_code == 503 and "Connect Vercel AI Gateway" in reply.json()["detail"]
+
+
+PNG = "data:image/png;base64," + __import__("base64").b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode()
+
+
+def test_vision_models_see_the_reference_image(client, drafted, monkeypatch):
+    from synvio.cloud import motion_code
+    from synvio.cloud import images
+    monkeypatch.setattr(motion_code, "routed_vision", lambda model: True)
+    monkeypatch.setattr(images, "routed_vision", lambda model: True)
+    login(client)
+    assert client.post("/api/motion/draft", json=body(request_id="f" * 32, has_image=True, images=[PNG])).status_code == 200
+    first = drafted[0]["messages"][1]
+    assert first.images == [PNG] and "follow this artwork" in first.content
+
+
+def test_models_without_vision_get_no_image(client, drafted, monkeypatch):
+    from synvio.cloud import motion_code
+    monkeypatch.setattr(motion_code, "routed_vision", lambda model: False)
+    login(client)
+    assert client.post("/api/motion/draft", json=body(request_id="a" * 32, has_image=True, images=[PNG])).status_code == 200
+    assert not drafted[0]["messages"][1].images and "cannot see it" in drafted[0]["messages"][1].content
+
+
+def test_revisions_keep_the_original_request(client, drafted):
+    login(client)
+    client.post("/api/motion/draft", json=body(request_id="b" * 32, prompt="make it smaller and darker",
+                                               previous_code=MODULE, original_prompt="A rounded logo spinning in 3D"))
+    texts = [message.content for message in drafted[0]["messages"]]
+    assert "Request: A rounded logo spinning in 3D" in texts[1]
+    assert "Change: make it smaller and darker" in texts[3] and "Keep everything" in texts[3]
+
+
+def test_drafts_are_saved_in_the_chat_conversation(client, drafted):
+    login(client)
+    first = client.post("/api/motion/draft", json=body(request_id="c" * 32, prompt="zrób logo w 3D")).json()
+    assert first["conversation_id"] == "c" * 32 and [item["role"] for item in first["messages"]] == ["user", "assistant"]
+    assert first["messages"][1]["motion"]["code"] == MODULE and first["messages"][1]["content"].startswith("Gotowe")
+    second = client.post("/api/motion/draft", json=body(request_id="1" * 32, prompt="pomniejsz je", previous_code=MODULE,
+                                                         original_prompt="zrób logo w 3D", conversation_id="c" * 32)).json()
+    assert second["conversation_id"] == "c" * 32 and second["messages"][1]["motion"]["prompt"] == "zrób logo w 3D"
+    saved = client.get("/api/conversations/" + "c" * 32).json()
+    assert [item["kind"] for item in saved["messages"]] == ["motion"] * 4
+    assert any(item["id"] == "c" * 32 for item in client.get("/api/conversations").json()["items"])

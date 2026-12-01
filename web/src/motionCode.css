@@ -15,6 +15,9 @@
 .motion-ref{flex:1;flex-direction:row!important;align-items:center;justify-content:center;gap:7px!important;min-height:36px;border:1px dashed var(--line);border-radius:9px;cursor:pointer;position:relative;overflow:hidden;color:var(--soft)!important;font-size:11px!important}
 .motion-ref img{height:34px;width:100%;object-fit:cover}
 .motion-ref button{position:absolute;top:3px;right:3px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:0;background:#000a;color:#fff;cursor:pointer}
+.motion-logo{display:flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--soft);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.motion-logo:hover:not(:disabled){color:var(--text);border-color:var(--soft)}
+.motion-logo:disabled{opacity:.5;cursor:default}
 .motion-actions{display:flex;flex-wrap:wrap;gap:8px}
 .motion-actions button{display:flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:12px;font-weight:600;padding:10px 13px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);cursor:pointer}
 .motion-actions .motion-primary{flex:1;background:var(--button-fill,var(--text));color:var(--button-ink,var(--bg));border-color:transparent}

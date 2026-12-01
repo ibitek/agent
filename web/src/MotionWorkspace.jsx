@@ -4,7 +4,7 @@ import MotionCode from './MotionCode.jsx'
 import MotionStudio from './MotionStudio.jsx'
 
 // Motion tab: AI-written animations (default) next to the original JSON presets.
-export default function MotionWorkspace({ active, transfer, onTransfer, onAsk }) {
+export default function MotionWorkspace({ active, transfer, onTransfer, onAsk, conversationId, saved, onSaved }) {
   const [engine, setEngine] = useState('ai')
   // A saved preset project opens the preset editor; any text request goes to AI motion.
   useEffect(() => { if (transfer) setEngine(transfer.project ? 'presets' : 'ai') }, [transfer])
@@ -16,7 +16,8 @@ export default function MotionWorkspace({ active, transfer, onTransfer, onAsk })
         <button type="button" aria-pressed={engine === 'presets'} onClick={() => setEngine('presets')}><Braces size={14}/>Presets</button>
       </div>
     </header>
-    <div hidden={engine !== 'ai'}><MotionCode transfer={transfer?.project ? null : transfer} onTransfer={onTransfer}/></div>
+    <div hidden={engine !== 'ai'}><MotionCode transfer={transfer?.project ? null : transfer} onTransfer={onTransfer}
+      conversationId={conversationId} saved={saved} onSaved={onSaved}/></div>
     <div hidden={engine !== 'presets'}><MotionStudio active={active && engine === 'presets'} transfer={transfer?.project ? transfer : null} onTransfer={onTransfer} onAsk={onAsk}/></div>
   </section>
 }

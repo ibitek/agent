@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Braces, Check, Download, ImagePlus, LoaderCircle, Pause, Play, RotateCw, Sparkles, Warning, X } from './icons.jsx'
 import { getJSON } from './api.js'
 import { imageTypes, readReferenceImage } from './imageAssets.js'
+import KaeliaMark from './KaeliaMark.jsx'
 import { MOTION_RATIOS, loadThree, motionPlayerDocument } from './motionRuntime.js'
 
 const IDEAS = [
@@ -12,16 +13,31 @@ const IDEAS = [
   { label: 'Particles loop', text: 'Thousands of small glowing particles flowing in a calm swirl, colour shifting from teal to violet. Seamless loop.' },
 ]
 const uuid = () => crypto.randomUUID().replaceAll('-', '')
+// The Kaelia mark as a PNG reference, so vision models can trace the real logo instead of guessing.
+async function kaeliaLogoReference() {
+  const picture = new Image()
+  picture.src = '/kaelia.svg'
+  await picture.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 768
+  canvas.getContext('2d').drawImage(picture, 0, 0, 768, 768)
+  return canvas.toDataURL('image/png')
+}
+// Motion versions saved in the chat conversation (newest last).
+export function savedMotionVersions(messages) {
+  return (messages || []).filter(item => item.role === 'assistant' && item.motion?.code)
+    .map(item => ({ ...item.motion, id: item.id, image: null })).slice(-12)
+}
 const clock = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}.${Math.floor((value % 1) * 10)}`
 
-export default function MotionCode({ transfer, onTransfer }) {
+export default function MotionCode({ transfer, onTransfer, conversationId, saved, onSaved }) {
   const [prompt, setPrompt] = useState(''), [ratio, setRatio] = useState('16:9'), [reference, setReference] = useState(null)
   const [versions, setVersions] = useState([]), [current, setCurrent] = useState(-1)
   const [status, setStatus] = useState('idle'), [error, setError] = useState(''), [runtimeError, setRuntimeError] = useState('')
   const [player, setPlayer] = useState({ ready: false, playing: false, t: 0, duration: 5, loop: false })
   const [recording, setRecording] = useState(false), [download, setDownload] = useState(null)
   const [showCode, setShowCode] = useState(false), [codeDraft, setCodeDraft] = useState('')
-  const frame = useRef(null), booted = useRef(false), pending = useRef(null), repairs = useRef(new Map()), transferSeen = useRef(null)
+  const frame = useRef(null), booted = useRef(false), pending = useRef(null), repairs = useRef(new Map()), transferSeen = useRef(null), ownConversation = useRef(null)
   const version = versions[current]
   const srcDoc = useMemo(() => motionPlayerDocument(), [])
   const [width, height] = MOTION_RATIOS[version?.ratio || ratio]
@@ -41,15 +57,32 @@ export default function MotionCode({ transfer, onTransfer }) {
 
   useEffect(() => () => { if (download) URL.revokeObjectURL(download.url) }, [download])
 
+  // Opening another conversation restores the versions saved in it; a conversation this studio just started keeps its state.
+  useEffect(() => {
+    if (conversationId && conversationId === ownConversation.current) return
+    ownConversation.current = conversationId || null
+    const restored = savedMotionVersions(saved)
+    setVersions(restored); setCurrent(restored.length - 1); setRuntimeError(''); setError(''); setDownload(null)
+    setCodeDraft(restored.at(-1)?.code || ''); setPrompt('')
+    if (restored.length) load(restored.at(-1))
+  }, [conversationId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   async function draft({ text, base, fixError }) {
     setStatus(fixError ? 'fixing' : 'drafting'); setError('')
     try {
+      const request_id = uuid()
       const reply = await getJSON('/api/motion/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        request_id: uuid(), prompt: text, ratio, has_image: Boolean(reference),
-        previous_code: base?.code || null, error: fixError || null }) })
-      const item = { ...reply, id: uuid(), prompt: text, image: reference, parent: base?.id || null, fixed: Boolean(fixError) }
+        request_id, prompt: text, ratio: base?.ratio || ratio, has_image: Boolean(reference), images: reference ? [reference] : [],
+        previous_code: base?.code || null, original_prompt: base?.prompt || null, error: fixError || null,
+        conversation_id: ownConversation.current || conversationId || null }) })
+      // A version remembers the request it started from, so later revisions keep that intent.
+      const item = { ...reply, id: request_id + '-reply', prompt: base?.prompt || text, change: base ? text : null, image: reference,
+        parent: base?.id || null, fixed: Boolean(fixError) }
+      delete item.messages
       setVersions(previous => { const next = [...previous, item].slice(-12); setCurrent(next.length - 1); return next })
       setCodeDraft(item.code); setDownload(null); load(item); setStatus('ready')
+      if (reply.conversation_id) ownConversation.current = reply.conversation_id
+      onSaved?.(reply)
     } catch (cause) { setError(cause.message); setStatus(version ? 'ready' : 'idle') }
   }
 
@@ -81,7 +114,22 @@ export default function MotionCode({ transfer, onTransfer }) {
 
   // Requests sent from the chat composer while the Motion tab is open.
   useEffect(() => {
-    if (!transfer?.text || transferSeen.current === transfer.id) return
+    if (!transfer || transferSeen.current === transfer.id) return
+    if (transfer.version) {
+      // "Open in Motion" from a chat reply: show that saved version without a new model call.
+      transferSeen.current = transfer.id
+      onTransfer?.(transfer)
+      const index = versions.findIndex(item => item.id === transfer.version.id)
+      if (index >= 0) { setCurrent(index); setCodeDraft(versions[index].code); load(versions[index]) }
+      else {
+        const item = { ...transfer.version, image: null }
+        setVersions(previous => { const next = [...previous, item].slice(-12); setCurrent(next.length - 1); return next })
+        setCodeDraft(item.code); load(item)
+      }
+      setDownload(null)
+      return
+    }
+    if (!transfer.text) return
     transferSeen.current = transfer.id
     setPrompt(transfer.text)
     if (transfer.frame) setReference(transfer.frame)
@@ -92,7 +140,7 @@ export default function MotionCode({ transfer, onTransfer }) {
   async function attach(event) {
     const file = event.target.files?.[0]; event.target.value = ''
     if (!file) return
-    try { setReference(await readReferenceImage(file)) } catch (cause) { setError(cause.message) }
+    try { setReference((await readReferenceImage(file)).url) } catch (cause) { setError(cause.message) }
   }
   function applyCode() {
     const item = { ...version, id: uuid(), code: codeDraft, manual: true, title: version.title + ' (edited)' }
@@ -115,6 +163,8 @@ export default function MotionCode({ transfer, onTransfer }) {
         <label>Format<select value={ratio} disabled={busy} onChange={event => setRatio(event.target.value)}>{Object.keys(MOTION_RATIOS).map(item => <option key={item}>{item}</option>)}</select></label>
         <label className="motion-ref">{reference ? <><img src={reference} alt="Reference"/><button type="button" aria-label="Remove reference" onClick={() => setReference(null)}><X size={12}/></button></> : <><ImagePlus size={15}/>Reference image</>}
           {!reference && <input type="file" accept={imageTypes.join(',')} hidden onChange={attach}/>}</label>
+        {!reference && <button type="button" className="motion-logo" disabled={busy} title="Use the Kaelia logo as the reference"
+          onClick={() => kaeliaLogoReference().then(setReference).catch(() => setError('The Kaelia logo could not be loaded.'))}><KaeliaMark size={18}/>Kaelia logo</button>}
       </div>
       <div className="motion-actions">
         <button type="button" className="motion-primary" disabled={busy || prompt.trim().length < 3} onClick={() => draft({ text: prompt.trim() })}>

@@ -11,6 +11,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from .images import Images, routed_vision
 from .metering import BudgetExceeded, MeteredEngine
 from .store import Store
 
@@ -34,7 +35,11 @@ Rules:
 - No network, no imports, no DOM outside the canvas, no external fonts or images. `image` is the optional user reference
   (an HTMLImageElement or null); use it when given (e.g. as a texture or drawn bitmap).
 - Build shapes from geometry and paths yourself (e.g. THREE.Shape + ExtrudeGeometry for a 3D logo, lights and a camera).
-  Recreate brand marks only as simple generic shapes; do not claim to reproduce official artwork.
+  Recreate third-party brand marks only as simple generic shapes; do not claim to reproduce official artwork.
+- When a reference image is attached it is the user's own artwork: trace its silhouette, proportions, colours and details
+  faithfully (shape by shape) instead of inventing a different mark, and keep it recognisable in every frame.
+- Make curves look smooth and rounded, never faceted: curveSegments >= 48, bevelEnabled with bevelSegments >= 8,
+  TubeGeometry/CapsuleGeometry with enough radial segments, round line caps and joins in 2D.
 - Ease motion smoothly; for loops make the last frame match the first. Keep text legible and inside safe margins.
 - Keep the module under 18,000 characters, readable, with short comments.
 
@@ -45,9 +50,14 @@ class Draft(BaseModel):
     prompt: str = Field(min_length=3, max_length=3500)
     ratio: str = Field(default="16:9", pattern=r"^(?:16:9|9:16|1:1|4:5)$")
     has_image: bool = False
+    # The reference itself (PNG/JPEG data URL), shown to vision models so they can follow the artwork.
+    images: Images = Field(default_factory=list)
     previous_code: str | None = Field(default=None, max_length=MAX_CODE)
+    # The request that produced previous_code, so a revision keeps the original intent.
+    original_prompt: str | None = Field(default=None, max_length=3500)
     error: str | None = Field(default=None, max_length=2000)
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    conversation_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 def motion_model():
@@ -59,17 +69,60 @@ def motion_model():
     return resolved
 
 
-def messages_for(body):
+def messages_for(body, can_see=False):
+    """The original request (with the reference image when the model can see it), then the revision or repair."""
     from openjarvis.core.types import Message, Role
     width, height = RATIOS[body.ratio]
-    ask = f"Canvas: {width}x{height} ({body.ratio}). Reference image provided: {'yes' if body.has_image else 'no'}.\nRequest: {body.prompt}"
-    items = [Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask)]
+    has_image = body.has_image or bool(body.images)
+    shown = can_see and bool(body.images)
+    if shown:
+        note = "yes, attached below: follow this artwork closely"
+    elif has_image:
+        note = "yes (passed to setup() as `image`; you cannot see it, so use it as a texture or drawn bitmap)"
+    else:
+        note = "no"
+    revising = bool(body.previous_code) and not body.error
+    first = (body.original_prompt or body.prompt) if body.previous_code else body.prompt
+    ask = f"Canvas: {width}x{height} ({body.ratio}). Reference image provided: {note}.\nRequest: {first}"
+    items = [Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
     if body.previous_code:
         items.append(Message(role=Role.ASSISTANT, content=json.dumps({"title": "Current version", "summary": "", "code": body.previous_code})))
         follow = (f"The module failed in the player with this error:\n{body.error}\nFix the cause and return the full corrected module."
-                  if body.error else f"Revise the current module for this request and return the full module: {body.prompt}")
+                  if not revising else
+                  "Revise the current module. Keep everything the change below does not mention (subject, shapes, colours, "
+                  f"motion), apply the change precisely and return the full module.\nChange: {body.prompt}")
         items.append(Message(role=Role.USER, content=follow))
     return items
+
+
+def remember(store, body, reply):
+    """Record the request and the drafted version in the chat conversation, so it survives reloads."""
+    from .assistant import get_conversation, polish_context
+    value = body.conversation_id or body.request_id
+    try:
+        conversation = get_conversation(store, value) if body.conversation_id else None
+    except HTTPException:
+        conversation, value = None, body.request_id  # expired: start a fresh one instead of losing the draft
+    if conversation is None:
+        conversation = {"id": value, "title": body.prompt[:80], "messages": [], "last_task_id": None, "project_id": value}
+    if any(item.get("id") == body.request_id for item in conversation["messages"]):
+        return value, []
+    now = time.time()
+    user = {"id": body.request_id, "role": "user", "content": body.prompt, "image_count": len(body.images), "kind": "motion", "created_at": now}
+    polish = polish_context([*conversation["messages"], user])
+    verb = ("Poprawiłam animację" if polish else "I revised the animation") if body.previous_code and not body.error else (
+        "Naprawiłam animację" if polish else "I fixed the animation") if body.error else (
+        "Gotowe, oto animacja" if polish else "Here is the animation")
+    motion = {key: reply.get(key) for key in ("title", "summary", "code", "model", "route", "ratio", "cost_usd")}
+    motion["prompt"] = body.original_prompt or body.prompt if body.previous_code else body.prompt
+    assistant = {"id": body.request_id + "-reply", "role": "assistant", "kind": "motion",
+                 "content": f"{verb}: **{reply['title']}**. {reply['summary']}".strip(), "motion": motion,
+                 "cost_record": store.get_json("chat-cost", body.request_id), "inspection": [], "local_response": False, "created_at": now}
+    conversation["messages"] += [user, assistant]
+    conversation["updated_at"] = now
+    store.put_json("conversation", value, conversation)
+    store.call("ZADD", store.key("conversations"), now, value)
+    return value, [user, assistant]
 
 
 def parse(content):
@@ -92,20 +145,25 @@ async def draft(body: Draft):
     cached = store.get_json("motion-draft", body.request_id)
     if cached:
         return cached
+    if body.conversation_id:
+        existing = store.get_json("conversation", body.conversation_id)
+        if existing and len(existing.get("messages", [])) >= 99:
+            raise HTTPException(409, "This conversation is full. Start a new conversation. No model was called.")
     if not store.allow_paid_request():
         raise HTTPException(429, "Your daily request limit has been reached. No model was called.")
     chosen = motion_model()
     model = chosen["model"]
     budget = provider_budget(load()["budgets"]["chat"])
+    can_see = bool(body.images) and routed_vision(model)
 
     def persist(event):
-        store.put_json("chat-cost", body.request_id, {"id": body.request_id, "conversation_id": None, "kind": "motion", **event})
+        store.put_json("chat-cost", body.request_id, {"id": body.request_id, "conversation_id": body.conversation_id or body.request_id, "kind": "motion", **event})
         store.call("ZADD", store.key("chat-cost-history"), time.time(), body.request_id)
 
     def run():
         with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
             meter = MeteredEngine(engine, model, budget, persist)
-            result = meter.generate(messages_for(body), model=model, max_tokens=7000, temperature=0.4, response_format={"type": "json_object"})
+            result = meter.generate(messages_for(body, can_see), model=model, max_tokens=9000, temperature=0.3, response_format={"type": "json_object"})
             return result, meter.summary()
     try:
         result, cost = await asyncio.to_thread(run)
@@ -116,6 +174,20 @@ async def draft(body: Draft):
             raise HTTPException(402, str(exc)) from None
         raise
     reply = {**parse(result.get("content")), "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
-             "cost_usd": cost.get("service_estimated_cost_usd")}
+             "cost_usd": cost.get("service_estimated_cost_usd"), "saw_reference": can_see}
+    # The chat conversation is the durable history; a short lock keeps a parallel chat reply from overwriting it.
+    lock = store.key("conversation-lock", body.conversation_id or body.request_id)
+    for _ in range(20):
+        if store.call("SET", lock, body.request_id, "NX", "EX", 15):
+            break
+        await asyncio.sleep(0.5)
+    else:
+        lock = None
+    try:
+        conversation_id, messages = remember(store, body, reply)
+    finally:
+        if lock:
+            store.call("EVAL", "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", 1, lock, body.request_id)
+    reply = {**reply, "conversation_id": conversation_id, "messages": messages}
     store.put_json("motion-draft", body.request_id, reply, expiry=24 * 60 * 60)
     return reply
