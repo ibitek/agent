@@ -22,9 +22,15 @@ export function videoStudioAction(message, studioOpen) {
   if (scene) return { type: 'edit-scene', text: scene[1].trim() }
   const motion = text.match(/^\/motion(?:\s+([\s\S]+))?$/i)
   if (motion) return { type: 'motion', text: motion[1]?.trim() || '' }
-  if (!/\b(?:do not|don't|nie)\s+(?:animate|make|create|zrob|stworz|animuj|ozyw)\b/.test(plain) &&
+  // Animating a button or a page is app work for Codex, not a motion graphic.
+  const appWork = /\b(?:ui|css|react|jsx|component\w*|komponent\w*|przycisk\w*|buttons?|stron\w*|website|page|aplikacj\w*)\b/.test(plain)
+  if (!appWork && !/\b(?:do not|don't|nie)\s+(?:animate|make|create|zrob|stworz|animuj|ozyw)\b/.test(plain) &&
       (/^(?:(?:please|prosze|can you|czy mozesz|mozesz)\s+)*(?:animate|animuj|ozyw)\s+(?:this |ten |to )?(?:image|picture|photo|obraz|zdjecie|ilustracje)\b/.test(plain) ||
        /^(?:(?:please|prosze|can you|czy mozesz|mozesz)\s+)*(?:create|make|design|generate|zrob|stworz|wygeneruj|zaprojektuj)\s+(?:(?:me|mi|a|an|the|short|animated|animowany|krotka|krotki)\s+)*(?:motion graphic|animated banner|baner|banner|animacje|animation|petle|loop)\b(?!\s+(?:studio|app|editor|component|library|generator|w\s+mojej\s+aplikacji)\b)/.test(plain))) {
+    return { type: 'motion', text }
+  }
+  // Looser phrasing ("wygenerujesz mi film motion…", "can you make a 3D animation of…") mentioning motion or animation.
+  if (/^(?:(?:czy|can you|could you|please|prosze)\s+)*(?:mozesz\s+|potrafisz\s+)?(?:wygen\w*|wyger\w*|generuj\w*|zrob\w*|stworz\w*|zaprojektuj\w*|animuj\w*|generate|make|create|design|animate)\b.{0,60}\b(?:motion|animacj\w*|animation|animowan\w*|3d)\b/.test(plain) && !appWork) {
     return { type: 'motion', text }
   }
   if (!requestsVideoRender(text)) return null

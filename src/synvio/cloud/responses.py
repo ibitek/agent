@@ -32,6 +32,8 @@ class ResponsesEngine:
             payload.extend(native_items)
         elif response_format:
             options['text'] = {'format':{'type':'json_object'}}
+        from . import openai_route
+        options['model'] = openai_route.model_name(model)
         response = self.client.responses.create(**options)
         usage = response.usage
         result = {'content':response.output_text,'usage':{'prompt_tokens':usage.input_tokens,
@@ -46,5 +48,6 @@ class ResponsesEngine:
 @contextmanager
 def engine():
     from openai import OpenAI
-    with OpenAI(api_key=os.environ.get('OPENAI_API_KEY'), base_url='https://api.openai.com/v1', max_retries=0, timeout=60) as client:
+    from . import openai_route
+    with OpenAI(**openai_route.client_args()) as client:
         yield ResponsesEngine(client)

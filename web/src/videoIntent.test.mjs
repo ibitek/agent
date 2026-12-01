@@ -15,3 +15,11 @@ test('only direct video requests open the storyboard', () => {
   assert.equal(requestsVideoRender('Create an animation of a whale swimming.'), true)
   assert.equal(requestsVideoRender('Wygeneruj film. Nie generuj go jeszcze.'), false)
 })
+
+test('loose Polish and English motion requests open AI motion, app work does not', async () => {
+  const { videoStudioAction } = await import('./videoIntent.js')
+  for (const text of ['wygerujesz mi jakis film motion? o logo 3d obracające się płynnie wokół własnej osi',
+    'czy możesz zrobić animację 3d kostki', 'can you make a 3D animation of a spinning coin'])
+    assert.equal(videoStudioAction(text, false)?.type, 'motion', text)
+  assert.equal(videoStudioAction('zrób animację przycisku w komponencie React', false), null)
+})

@@ -9,13 +9,17 @@ router=APIRouter(prefix='/api')
 
 def client():
     from openai import OpenAI
-    return OpenAI(api_key=os.environ.get('OPENAI_API_KEY'), base_url='https://api.openai.com/v1', max_retries=0, timeout=25)
+    from . import openai_route
+    return OpenAI(**openai_route.client_args(timeout=25))
 
 
 def automatic_edit_model(store):
     fallback = 'openai:low'
-    if os.environ.get('SYNVIO_ALLOW_EXPENSIVE_MODELS') != '1' or not os.environ.get('OPENAI_API_KEY'):
+    from . import openai_route
+    if os.environ.get('SYNVIO_ALLOW_EXPENSIVE_MODELS') != '1' or not openai_route.available():
         return fallback
+    if not openai_route.direct():
+        return 'codex:' + AUTO_CODEX_MODEL  # The gateway serves the model; there is no per-key model list to check.
     cached = store.get_json('codex-access', 'project') or {}
     model = (cached.get('models') or {}).get(AUTO_CODEX_MODEL)
     if model is None:
@@ -35,8 +39,11 @@ def automatic_edit_model(store):
 
 @router.get('/codex/status')
 def status():
-    if not os.environ.get('OPENAI_API_KEY'):
-        return {'available':False,'reason':'Configure the server OpenAI API key.'}
+    from . import openai_route
+    if not openai_route.available():
+        return {'available':False,'reason':'Connect Vercel AI Gateway (or set an OpenAI key) in the server settings.'}
+    if not openai_route.direct():
+        return {'available':True,'models':{name:{'available':True} for name in ('gpt-6.1-sol','gpt-6-astra')},'route':'Vercel AI Gateway'}
     models={}
     with client() as api:
         for name in ('gpt-6.1-sol','gpt-6-astra'):

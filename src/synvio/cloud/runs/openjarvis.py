@@ -35,7 +35,8 @@ def _ollama_reachable():
 def probe(*, check_local=False):
     """What OpenJarvis can do in this environment, and what exactly is missing."""
     version = _installed()
-    cloud_key = bool(os.environ.get("OPENAI_API_KEY"))
+    from .. import openai_route
+    cloud_key = openai_route.direct()
     gateway = os.environ.get("SYNVIO_ENABLE_GATEWAY") == "1" and bool(os.environ.get("VERCEL_OIDC_TOKEN") or os.environ.get("AI_GATEWAY_API_KEY"))
     openrouter = bool(os.environ.get("OPENROUTER_API_KEY", "").strip()) and os.environ.get("SYNVIO_ENABLE_OPENROUTER", "1") != "0"
     local = _ollama_reachable() if check_local else None

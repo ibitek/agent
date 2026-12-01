@@ -54,10 +54,14 @@ def test_unlimited_proxy_reports_no_artificial_budget():
     assert data['max_output_tokens'] == 32768
 
 
-def test_fixed_model_and_bounded_output_even_if_payload_requests_more():
+def test_fixed_model_and_bounded_output_even_if_payload_requests_more(monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY','backend-only')
     task=Store().task
     data,cost=proxy.estimate(task,{'model':task['model'],'input':'hello','max_output_tokens':90000,'service_tier':'priority'})
-    assert data['service_tier']=='default' and data['max_output_tokens']==4096
+    # $0.50 left at $10/1M output: half the budget buys 25,000 answer tokens.
+    assert data['service_tier']=='default' and data['max_output_tokens']==25000
+    small,_=proxy.estimate({**task,'model_budget_usd':.01},{'model':task['model'],'input':'hello'})
+    assert small['max_output_tokens']==4096
     assert cost>Decimal('.04')
     for payload in [{'model':'other'},{'model':task['model'],'previous_response_id':'previous'},
                     {'model':task['model'],'tools':[{'type':'computer_use_preview'}]}]:
@@ -157,3 +161,13 @@ def test_preflight_reloads_cost_under_the_inference_lock(monkeypatch):
     assert caught.value.detail.startswith('Stopped at your spending limit: $0.6370 used of $0.6500')
     assert 'No new model call was sent' in caught.value.detail and 'previous spending cap' not in caught.value.detail
     assert store.task['failure_kind']=='budget' and store.task['pause_message']==caught.value.detail
+
+
+def test_without_an_openai_key_codex_goes_through_the_gateway(monkeypatch):
+    monkeypatch.delenv('OPENAI_API_KEY',raising=False)
+    monkeypatch.setenv('SYNVIO_ENABLE_GATEWAY','1')
+    monkeypatch.setenv('AI_GATEWAY_API_KEY','test-only')
+    task=Store().task
+    data,_=proxy.estimate(task,{'model':task['model'],'input':'hello','service_tier':'priority'})
+    assert data['model']=='openai/gpt-6.1-sol' and 'service_tier' not in data
+    assert proxy.openai_route.base_url()=='https://ai-gateway.vercel.sh/v1'

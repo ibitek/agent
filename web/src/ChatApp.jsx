@@ -10,7 +10,8 @@ import ProjectFiles from './ProjectFiles.jsx'
 import ImageStudio from './ImageStudio.jsx'
 import VideoStudio from './VideoStudio.jsx'
 import { videoStudioAction } from './videoIntent.js'
-import MotionStudio, { MotionReplyAction } from './MotionStudio.jsx'
+import { MotionReplyAction } from './MotionStudio.jsx'
+import MotionWorkspace from './MotionWorkspace.jsx'
 import GeneratedImages from './GeneratedImages.jsx'
 import { generatedImageUrl, readReferenceImage } from './imageAssets.js'
 import { ModelPicker, ThemeSwitch } from './StudioControls.jsx'
@@ -100,7 +101,8 @@ export default function ChatApp(){
       setDetails(true);setTab('browser');setPrompt('');setError('')
       return
     }
-    const videoAction=videoStudioAction(prompt,tab==='video')
+    const motionTabRequest=tab==='video'&&videoMode==='motion'&&prompt.trim().length>2&&!prompt.trim().startsWith('/')
+    const videoAction=motionTabRequest?{type:'motion',text:prompt.trim()}:videoStudioAction(prompt,tab==='video')
     if(videoAction){
       if(videoAction.text?.length>3500){setError('Shorten the scene description to 3,500 characters.');return}
       if(videoAction.type==='motion'){
@@ -326,7 +328,7 @@ export default function ChatApp(){
   <div hidden={videoMode!=='scenes'}><VideoStudio active={tab==='video'&&videoMode==='scenes'} boardId={videoBoardId}
     transfer={videoTransfer} onTransfer={completeVideoTransfer} onDirtyChange={setVideoDirty}
     modelRequest={videoModelRequest} onModelChoice={finishModelChoice} onAskScene={askAboutScene}/></div>
-  <div hidden={videoMode!=='motion'}><MotionStudio active={tab==='video'&&videoMode==='motion'}
+  <div hidden={videoMode!=='motion'}><MotionWorkspace active={tab==='video'&&videoMode==='motion'}
     transfer={motionTransfer} onTransfer={completeMotionTransfer} onAsk={askForMotion}/></div>
 </div>}{tab==='video'?null:tab==='studio'?<ImageStudio key={conversationId||'studio'} taskId={selected} runtime={activeTask?.runtime} conversationId={conversationId} locked={loading||opening||activeTask?.status==='running'||activeTask?.status==='queued'} draft={studioDrafts[studioKey]} onDraftChange={draft=>setStudioDrafts(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==studioKey),[studioKey,draft]].slice(-4)))} onOpenLive={value=>showTask(value,'live')} onGenerate={sendMessage} generatedImages={recentImages} onEditGeneratedImage={editGeneratedImage} onSave={value=>adoptStudioRevision(value,selected,conversationId)} onOpenFile={(value,path)=>{setLiveFile({taskId:value,path});showTask(value,'code')}} onAttach={attachStudioImage}/>:tab==='browser'?<BrowserWorkspace request={browserRequest} onRequestOpened={()=>setBrowserRequest(null)}>{activeTask?.model_id?.startsWith('codex')?<CodexBrowser key={selected} taskId={selected} running={activeTask?.status==='running'}/>:<BrowserPanel/>}</BrowserWorkspace>:!selected?<div className="canvas-placeholder">
   <section className="canvas-empty-card" aria-labelledby="empty-preview-title">

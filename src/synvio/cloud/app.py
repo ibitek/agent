@@ -55,6 +55,8 @@ app.include_router(recovery_router)
 app.include_router(project_files_router)
 app.include_router(github_router)
 app.include_router(image_generation_router)
+from .motion_code import router as motion_code_router
+app.include_router(motion_code_router)
 app.include_router(projects_router)
 app.include_router(video_studio_router)
 app.include_router(video_render_router)

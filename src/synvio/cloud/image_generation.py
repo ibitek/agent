@@ -49,7 +49,7 @@ def image_usage(data):
 
 async def request_images(key, prompt, source_images, options):
     payload = {
-        "model": MODEL, "prompt": prompt, "n": options.variants, "size": options.size,
+        "model": __import__("synvio.cloud.openai_route", fromlist=["model_name"]).model_name(MODEL), "prompt": prompt, "n": options.variants, "size": options.size,
         "quality": options.quality, "output_format": "jpeg", "output_compression": 65 if options.save_to_project else 80,
         "background": "opaque",
     }
@@ -60,7 +60,8 @@ async def request_images(key, prompt, source_images, options):
         payload["mask"] = {"image_url": options.mask}
     try:
         async with httpx.AsyncClient(timeout=150, follow_redirects=False) as client:
-            response = await client.post("https://api.openai.com/v1/images/" + action,
+            from . import openai_route
+            response = await client.post(openai_route.base_url() + "/images/" + action,
                                          headers={"Authorization": "Bearer " + key}, json=payload)
         if response.status_code == 429:
             raise HTTPException(429, "The image provider reports a quota or rate limit. No automatic retry was made.")
@@ -82,9 +83,10 @@ async def generate(store, request_id, conversation_id, prompt, source_images, op
             validate_images([options.mask])
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-    key = os.environ.get("OPENAI_API_KEY")
-    if not key:
-        raise HTTPException(503, "Connect the OpenAI project before generating images.")
+    from . import openai_route
+    if not openai_route.available():
+        raise HTTPException(503, "Connect Vercel AI Gateway (or an OpenAI key) before generating images.")
+    key = openai_route.key()
     if not store.allow_paid_request():
         raise HTTPException(429, "Your daily request limit has been reached. No model was called.")
     from . import spend

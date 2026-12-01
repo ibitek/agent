@@ -45,15 +45,17 @@ def resolve_model(model_id: str) -> str:
     # The expensive model needs an explicit server-side opt-in as well.
     if model_id != "openai:low" and os.environ.get("SYNVIO_ALLOW_EXPENSIVE_MODELS") != "1":
         raise HTTPException(403, "This model is disabled in cost settings. Select gpt-4o-mini.")
-    if not os.environ.get("OPENAI_API_KEY", "").strip():
-        raise HTTPException(503, "OPENAI_API_KEY is missing from the server settings.")
+    from . import openai_route
+    if not openai_route.available():
+        raise HTTPException(503, "No model access: connect Vercel AI Gateway or set an OpenAI key in the server settings.")
     return MODELS[model_id]
 
 
 def model_catalog() -> list[dict]:
     from .metering import RATES
     from .retail import service_amount
-    ready = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    from . import openai_route
+    ready = openai_route.available()
     result = [{
         "id": AUTO_MODEL, "label": "Auto", "provider": "openai", "engine": "auto",
         "available": ready, "unavailable_reason": "The model API key is not configured.",

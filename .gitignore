@@ -18,3 +18,4 @@ cloud-worker-*
 *.egg-info/
 build/
 dist/
+web/public/vendor/

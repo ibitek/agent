@@ -87,7 +87,8 @@ def generate(body, store):
 
 
 def research_configured():
-    return bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    from . import openai_route
+    return openai_route.available()
 
 
 @router.get("/status")

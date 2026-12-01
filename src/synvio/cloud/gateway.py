@@ -39,6 +39,9 @@ def GatewayEngine():
     return RoutedEngine(only='vercel')
 
 
+OPENAI_CHAT = {'gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'}
+
+
 def routed(model):
     from .model_router import entry
     return entry(model) is not None
@@ -47,9 +50,12 @@ def routed(model):
 @contextmanager
 def engine_for(config):
     from .responses import MODELS, engine
+    from . import openai_route
     if config.model_override in MODELS:
         with engine() as instance:
             yield instance
+    elif config.model_override in OPENAI_CHAT and not openai_route.direct() and openai_route.available():
+        yield openai_route.GatewayChatEngine()  # OpenAI chat models without an OpenAI key
     elif config.model_override and '/' in config.model_override and routed(config.model_override):
         from .model_router import RoutedEngine
         yield RoutedEngine()

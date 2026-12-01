@@ -9,6 +9,8 @@ import time
 from decimal import Decimal
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+
+from . import openai_route
 from fastapi.responses import StreamingResponse
 from .common import public_error
 from .metering import RATES, usd, usage_cost
@@ -58,9 +60,18 @@ def estimate(task,payload):
         elif isinstance(value,list):
             for item in value: check_inputs(item)
     check_inputs(payload.get('input'))
-    maximum = 32768 if task.get('model_budget_usd') is None else 4096
+    maximum = 32768
+    if task.get('model_budget_usd') is not None:
+        _, _, rate_out = RATES[task['model']]
+        spent = Decimal((task.get('cost_record') or {}).get('estimated_cost_usd') or '0')
+        left = max(Decimal(0), Decimal(str(task['model_budget_usd'])) - spent)
+        # Up to half of what is left may go to one answer (a flat 4k cut off file writes mid-way).
+        maximum = int(max(Decimal(4096), min(Decimal(32768), left / 2 * 1_000_000 / rate_out)))
     limit=min(max(int(payload.get('max_output_tokens') or maximum),16),maximum)
-    data={**payload,'model':task['model'],'max_output_tokens':limit,'service_tier':'default','store':False,'stream':True,'max_tool_calls':1}
+    data={**payload,'model':openai_route.model_name(task['model']),'max_output_tokens':limit,'store':False,'stream':True,'max_tool_calls':1}
+    data.pop('service_tier',None)  # Never let the client pick a pricier tier.
+    if openai_route.direct():
+        data['service_tier']='default'
     # Inline image bytes are not text tokens. Reserve a conservative image bound.
     image_count=0
     def stripped(value):
@@ -147,8 +158,8 @@ async def response(value:str,request:Request):
         completed=False
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(85,connect=15)) as api:
-                async with api.stream('POST','https://api.openai.com/v1/responses',json=data,
-                        headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'}) as upstream:
+                async with api.stream('POST',openai_route.base_url()+'/responses',json=data,
+                        headers={'Authorization':'Bearer '+openai_route.key(),'Content-Type':'application/json'}) as upstream:
                     if 400<=upstream.status_code<500:
                         spend.release(hold)
                         entry.update(state='rejected',provider_status=upstream.status_code)
