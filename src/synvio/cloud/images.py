@@ -30,6 +30,24 @@ def validate_images(images):
 Images = Annotated[list[str], Field(max_length=2), AfterValidator(validate_images)]
 
 
+ROUTED_IMAGE_TOKENS = 2000  # conservative per-image bound for gateway models (a 1440x1000 screenshot is ~1.3k tokens on most)
+
+
+def routed_vision(model):
+    if not isinstance(model, str) or "/" not in model:
+        return False
+    try:
+        from .model_router import summary
+        info = summary(model)
+        return bool(info and "vision" in info["caps"])
+    except Exception:
+        return False
+
+
+def vision_tokens(model):
+    return VISION_TOKENS.get(model) or (ROUTED_IMAGE_TOKENS if routed_vision(model) else 0)
+
+
 def require_vision(model, images):
-    if images and model not in VISION_TOKENS:
-        raise ValueError("This provider adapter does not support image attachments yet. Select an OpenAI vision model.")
+    if images and model not in VISION_TOKENS and not routed_vision(model):
+        raise ValueError("This model cannot see images. Select a model with image support.")

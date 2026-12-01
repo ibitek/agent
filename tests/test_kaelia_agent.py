@@ -114,3 +114,169 @@ def test_agent_is_selected_for_project_runtimes_and_resolves_the_coder(catalog):
     assert select({"model_id": "agent:auto", "runtime": "app"}).name == "kaelia-agent"
     assert select({"model_id": "agent:auto", "runtime": "python"}).name == "openjarvis-dev"
     assert resolve_model("agent:auto") == "moonshotai/kimi-k2.7-code"
+
+
+# ---------------------------------------------------------------- stage B: sandbox, verification, vision
+
+from synvio.cloud.agent import sandbox as vm
+
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+
+class FakeBox:
+    def __init__(self, verdicts):
+        self.verdicts, self.synced, self.commands, self.checks = list(verdicts), [], [], []
+
+    def sync(self, files):
+        self.synced.append(dict(files))
+
+    def run(self, command, *, timeout=60, network=False):
+        self.commands.append((command, network))
+        return {"exit_code": 0, "timed_out": False, "seconds": 0.4, "output": "ok"}
+
+    def check(self, files, runtime, *, screenshots=True):
+        self.checks.append((dict(files), screenshots))
+        passed = self.verdicts.pop(0) if self.verdicts else True
+        return {"passed": passed, "steps": [{"step": "render", "exit_code": 0, "output": "Rendered."}],
+                "views": [{"viewport": "desktop", "issues": [] if passed else ["Horizontal overflow detected."], "title": "x", "horizontal_overflow": not passed}],
+                "screenshots": [PNG, PNG] if screenshots else []}
+
+    def describe(self, result):
+        return vm.AgentSandbox.describe(None, result)
+
+
+def test_finish_waits_for_a_passing_check_and_the_model_sees_screenshots(monkeypatch):
+    monkeypatch.setattr(agent_loop, "model_sees_images", lambda model: True)
+    engine = Script([
+        [call("edit_file", path="style.css", old="color: black", new="color: #2563eb; width: 120vw")],
+        [call("finish", summary="Blue title.")],                      # auto check fails: overflow
+        [call("edit_file", path="style.css", old="; width: 120vw", new="")],
+        [call("finish", summary="Blue title, no overflow.")],          # auto check passes
+    ])
+    engine.supports_images = True
+    box = FakeBox([False, True])
+    store = FakeStore()
+    agent_loop.run(store, task(), BASE, MeteredEngine(engine, "gpt-4o-mini", 0.5), policy=POLICY, sandbox=box)
+    files, status, report = store.finished
+    assert status == "completed" and report["success"] and report["render_checked"] and report["verification_level"] == "render"
+    assert "width" not in files["style.css"] and len(box.checks) == 2
+    assert "Verified in a sandbox" in report["attempt_details"][0]["final_answer"]
+    turn3 = engine.seen[2]["messages"]
+    assert any("automatic verification failed" in message.content for message in turn3 if message.role == "tool")
+    assert any(message.images for message in turn3 if message.role == "user")  # screenshots after the failed check
+    assert {tool["function"]["name"] for tool in engine.seen[0]["tools"]} >= {"run_command", "check_project"}
+    assert [item["event"] for item in store.events].count("command_result") == 2
+
+
+def test_failed_verification_is_reported_honestly_after_two_forced_checks():
+    engine = Script([[call("write_file", path="extra.css", content="body{width:200vw}")], [call("finish", summary="Done")],
+                     [call("finish", summary="Done")], [call("finish", summary="Done anyway")]])
+    store = FakeStore()
+    agent_loop.run(store, task(), BASE, MeteredEngine(engine, "gpt-4o-mini", 0.5), policy=POLICY, sandbox=FakeBox([False, False]))
+    _, status, report = store.finished
+    assert status == "paused" and not report["success"] and report["reason"] == "verification_failed"
+    assert "did not pass the sandbox checks" in report["attempt_details"][0]["final_answer"]
+
+
+def test_run_command_syncs_files_and_records_the_result():
+    engine = Script([[call("edit_file", path="app.js", old="hi", new="hello"), call("run_command", command="node app.js", needs_network=False)],
+                     [call("check_project")], [call("finish", summary="Done")]])
+    box = FakeBox([True])
+    store = FakeStore()
+    agent_loop.run(store, task(), BASE, MeteredEngine(engine, "gpt-4o-mini", 0.5), policy=POLICY, sandbox=box)
+    _, status, report = store.finished
+    assert status == "completed" and report["commands"] == [{"command": "node app.js", "exit_code": 0}]
+    assert box.synced[0]["app.js"] == "console.log('hello')\n" and box.commands == [("node app.js", False)]
+    assert len(box.checks) == 1  # finish after a passing check of the same files runs no second check
+    assert not box.checks[0][1]  # this model cannot see images, so no screenshots were taken
+
+
+def test_without_a_sandbox_the_agent_says_nothing_was_run():
+    store = FakeStore()
+    agent_loop.run(store, task(), BASE, MeteredEngine(Script([[call("edit_file", path="app.js", old="hi", new="yo")], [call("finish", summary="ok")]]), "gpt-4o-mini", 0.5), policy=POLICY)
+    _, status, report = store.finished
+    assert status == "completed" and "nothing was built" in report["attempt_details"][0]["final_answer"]
+    assert report["verification_level"] == "static"
+
+
+def test_routed_engine_sends_screenshots_only_to_vision_models(catalog, monkeypatch):
+    sent = []
+    reply = {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 50, "completion_tokens": 10}}
+    monkeypatch.setattr(httpx, "post", lambda url, **kwargs: sent.append(kwargs["json"]) or httpx.Response(200, request=httpx.Request("POST", url), json=reply))
+    message = agent_loop.AgentMessage("user", "Look", images=[PNG])
+    MeteredEngine(model_router.RoutedEngine(), "google/gemini-3.8-flash", 0.5).generate([message], model="google/gemini-3.8-flash")
+    assert sent[0]["messages"][0]["content"][1] == {"type": "image_url", "image_url": {"url": PNG}}
+    with pytest.raises(ValueError, match="cannot see images"):
+        MeteredEngine(model_router.RoutedEngine(), "moonshotai/kimi-k2.7-code", 0.5).generate([message], model="moonshotai/kimi-k2.7-code")
+
+
+class FakeVM:
+    """Stands in for a Vercel Sandbox handle: records commands, serves a render report and screenshots."""
+    def __init__(self, fail_build=False):
+        self.calls, self.written, self.policies, self.fail_build = [], {}, [], fail_build
+        vm_self = self
+
+        class Batch:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def write_text(self, path, text): vm_self.written[path] = text
+
+        class FS:
+            def batch(self): return Batch()
+            def mkdir(self, *args, **kwargs): pass
+            def read_bytes(self, path): return b"\x89PNG\r\n\x1a\n" + b"0" * 64
+
+        self.fs = FS()
+
+    def update(self, network_policy):
+        self.policies.append(network_policy)
+
+    def create_command(self, command, args, **kwargs):
+        self.calls.append(("serve", args[-1]))
+        return SimpleNamespace(kill=lambda: None)
+
+    def run_command(self, command, args=None, *, stdout=None, stderr=None, **kwargs):
+        line = " ".join([command, *(args or [])])
+        self.calls.append(("run", line))
+        code = 0
+        if "npm run build" in line and self.fail_build:
+            code = 1
+            stdout.write("error: Unexpected token in src/App.jsx:3:5")
+        elif "visual_review" in line:
+            stdout.write(json.dumps({"passed": True, "views": [
+                {"viewport": "desktop", "issues": [], "metrics": {"title": "App", "horizontalOverflow": False}, "screenshot": "synvio-preview.png"},
+                {"viewport": "mobile", "issues": [], "metrics": {"title": "App", "horizontalOverflow": False}, "screenshot": "kaelia-mobile.png"}]}) + "\n")
+        return SimpleNamespace(returncode=code)
+
+
+def sandbox_with(fake, monkeypatch):
+    from synvio.cloud import dev_environment
+    monkeypatch.setattr(dev_environment, "starter_files", lambda: {"package-lock.json": "LOCK", "package.json": "{}"})
+    box = vm.AgentSandbox(None, {"id": "a" * 32})
+    box.box = fake
+    return box
+
+
+def test_sandbox_builds_apps_from_cached_modules_and_renders(monkeypatch):
+    fake = FakeVM()
+    box = sandbox_with(fake, monkeypatch)
+    files = {"package.json": json.dumps({"scripts": {"build": "vite build"}}), "package-lock.json": "LOCK", "index.html": "<div id=root>", "src/main.jsx": "x"}
+    result = box.check(files, "app")
+    lines = [line for kind, line in fake.calls if kind == "run"]
+    assert result["passed"] and len(result["screenshots"]) == 2 and result["views"][0]["viewport"] == "desktop"
+    assert any("cp -a" in line for line in lines) and not any("npm install" in line for line in lines)  # lockfile matches: no network
+    assert any("npm run build -- --base=./" in line for line in lines) and ("serve", "/vercel/sandbox/project/dist") in fake.calls
+    assert fake.written["/vercel/sandbox/project/src/main.jsx"] == "x" and not fake.policies
+    box.sync(files)
+    assert len(fake.written) == 4  # unchanged files are not re-uploaded
+    assert "Checks passed." in box.describe(result)
+
+
+def test_sandbox_reports_a_failing_build_and_opens_the_network_only_for_installs(monkeypatch):
+    fake = FakeVM(fail_build=True)
+    box = sandbox_with(fake, monkeypatch)
+    files = {"package.json": json.dumps({"scripts": {"build": "vite build"}}), "index.html": "x"}
+    result = box.check(files, "app")
+    assert not result["passed"] and result["steps"][-1]["step"] == "build"
+    assert "Unexpected token" in box.describe(result)
+    assert len(fake.policies) == 2  # npm install: registry opened, then closed again

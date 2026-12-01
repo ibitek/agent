@@ -7,7 +7,7 @@ import json
 from decimal import Decimal, ROUND_CEILING
 from types import SimpleNamespace
 from .retail import service_amount
-from .images import VISION_TOKENS, validate_images, require_vision
+from .images import validate_images, require_vision, vision_tokens
 
 RATE_VERSION = "openai-standard-text-2026-11-13"
 RATE_SOURCE = "https://developers.openai.com/api/docs/models/"
@@ -177,10 +177,10 @@ class MeteredEngine:
                 native_size += len(json.dumps(message.tool_calls, ensure_ascii=False).encode("utf-8"))
             images = validate_images(getattr(message, "images", None) or [])
             require_vision(model, images)
-            image_tokens += len(images) * VISION_TOKENS.get(model, 0)
+            image_tokens += len(images) * vision_tokens(model)
             parts = ([{"type": "text", "text": content}] + [{"type": "image_url", "image_url": {"url": value, "detail": "low"}} for value in images]) if images else content
             image_payload.append({"role": role, "content": parts})
-        if image_tokens and self.observed is None and not getattr(self.engine, "is_responses", False):
+        if image_tokens and self.observed is None and not getattr(self.engine, "is_responses", False) and not getattr(self.engine, "supports_images", False):
             raise BudgetExceeded("This engine does not support metered image inputs.")
         output_limit = count(max_tokens)
         if not 1 <= output_limit <= 16384:
@@ -212,7 +212,7 @@ class MeteredEngine:
             if self.observed:
                 self.observed.usage = None
                 self.observed.response_id = None
-            if image_tokens and not getattr(self.engine, "is_responses", False):
+            if image_tokens and self.observed is not None and not getattr(self.engine, "is_responses", False):
                 response = self.observed.create(model=model, messages=image_payload, max_tokens=output_limit, **kwargs)
                 result = {"content": response.choices[0].message.content or "", "usage": self.observed.usage}
             else:

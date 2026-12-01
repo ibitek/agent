@@ -517,10 +517,15 @@ class RoutedEngine:
         self.last_route = None
 
     supports_tools = True
+    supports_images = True  # only vision-capable models are given images (require_vision in metering)
 
     @staticmethod
     def _message(message):
         item = {"role": getattr(message.role, "value", str(message.role)), "content": message.content}
+        images = getattr(message, "images", None)
+        if images:
+            item["content"] = [{"type": "text", "text": message.content or ""},
+                               *({"type": "image_url", "image_url": {"url": image}} for image in images)]
         for extra in ("tool_calls", "tool_call_id"):
             if getattr(message, extra, None):
                 item[extra] = getattr(message, extra)

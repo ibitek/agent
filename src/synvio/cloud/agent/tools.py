@@ -32,7 +32,16 @@ TOOLS = [
     _fn("finish", "End the task with an accurate summary of what changed and anything not done. Call it only after the files are saved.",
         {"summary": {"type": "string"}}, ["summary"]),
 ]
-NAMES = {tool["function"]["name"] for tool in TOOLS}
+SANDBOX_TOOLS = [
+    _fn("run_command", "Run a shell command in the project's disposable Linux sandbox (Node, npm, Python, git). Use it for builds, tests, linters "
+        "and inspecting output. Files you change here are NOT saved; edit files with edit_file/write_file. No network unless needs_network "
+        "is true (npm registry only).",
+        {"command": {"type": "string"}, "timeout_seconds": {"type": "integer", "minimum": 5, "maximum": 120},
+         "needs_network": {"type": "boolean"}}, ["command"]),
+    _fn("check_project", "Build (apps) and render the project in Chromium at desktop and mobile sizes: console errors, failed requests, horizontal "
+        "overflow, empty pages, plus screenshots when you can see images. Run it after changes and before finish."),
+]
+NAMES = {tool["function"]["name"] for tool in TOOLS + SANDBOX_TOOLS}
 
 
 def digest(text):
@@ -105,7 +114,7 @@ def as_action(name, args):
 
 def run_tool(name, args, files, *, request, application, source_only, cache, step):
     """Returns (files, changed paths, output text, live events)."""
-    if name not in NAMES or name == "finish":
+    if name not in NAMES or name in {"finish", "run_command", "check_project"}:
         raise ValueError(f"Unknown tool {name}.")
     if name == "search":
         result = search(files, str(args.get("pattern", "")), str(args.get("path_prefix") or ""))
