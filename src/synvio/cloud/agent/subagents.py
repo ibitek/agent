@@ -44,6 +44,7 @@ class Subagents:
     def __init__(self, meter, *, request, baseline, images):
         self.meter, self.request, self.baseline, self.images = meter, request, baseline, images or []
         self.count = 0
+        self.limit = MAX_DELEGATIONS  # the workspace's agent settings may lower it
 
     def _model(self, role):
         from ..model_roles import resolve
@@ -69,8 +70,8 @@ class Subagents:
     def run(self, role, goal, context, image_source, files, screenshots):
         if role not in ROLES:
             raise ValueError("Delegate to reviewer, vision or researcher.")
-        if self.count >= MAX_DELEGATIONS:
-            raise ValueError(f"Delegation limit reached ({MAX_DELEGATIONS} per run). Continue yourself.")
+        if self.count >= self.limit:
+            raise ValueError(f"Delegation limit reached ({self.limit} per run). Continue yourself.")
         goal = str(goal or "").strip()[:1500]
         if len(goal) < 5:
             raise ValueError("Give the subagent a concrete goal.")

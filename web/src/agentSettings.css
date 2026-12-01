@@ -1,0 +1,44 @@
+/* Settings > Agent, and the context meter in Live. Workspace tokens from kaelia-identity.css. */
+.agent-settings { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 8px; color: var(--text); }
+.agent-intro { padding: 22px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+.agent-intro h3 { margin: 6px 0; font: 700 24px/1.15 var(--display); letter-spacing: -.02em; }
+.agent-intro p { margin: 0; color: var(--soft); font-size: 14px; }
+.agent-muted { margin: 0; color: var(--muted); font-size: 14px; }
+.agent-muted.small { font-size: 13px; }
+.agent-error { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); font-size: 14px; }
+.agent-block { margin: 0; padding: 16px; border-radius: 16px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.agent-block legend { padding: 0 6px; font: 700 14px var(--display); }
+.agent-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.agent-level { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; transition: border-color .2s; }
+.agent-level input { position: absolute; opacity: 0; }
+.agent-level:hover { border-color: var(--line-strong); }
+.agent-level.is-on { border-color: var(--kaelia); background: color-mix(in srgb, var(--kaelia) 9%, var(--surface)); }
+.agent-level:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.agent-level-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); color: var(--kaelia); margin-bottom: 4px; }
+.agent-level strong { font-size: 14px; }
+.agent-level small { color: var(--soft); font-size: 12.5px; line-height: 1.4; }
+.agent-domains, .agent-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.agent-domains label, .agent-limits label, .agent-slider { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--soft); }
+.agent-domains small, .agent-limits small { color: var(--muted); font-weight: 500; }
+.agent-domains textarea, .agent-limits input { padding: 9px 11px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: 500 13px var(--body); }
+.agent-domains textarea { resize: vertical; font-family: ui-monospace, monospace; }
+.agent-slider input { accent-color: var(--kaelia); }
+.agent-actions { display: flex; align-items: center; gap: 12px; }
+.agent-actions span { color: var(--ok); font-size: 14px; }
+.agent-save, .agent-allow, .agent-deny { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent; font: 700 14px var(--body); cursor: pointer; }
+.agent-save, .agent-allow { background: var(--button-fill); color: var(--button-ink); }
+.agent-deny { background: transparent; border-color: var(--line-strong); color: var(--text); }
+.agent-save:focus-visible, .agent-allow:focus-visible, .agent-deny:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.agent-approvals { padding: 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--kaelia) 55%, transparent); background: color-mix(in srgb, var(--kaelia) 8%, var(--surface)); display: flex; flex-direction: column; gap: 10px; }
+.agent-approvals h4 { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 15px var(--display); }
+.agent-approvals h4 svg { color: var(--kaelia); }
+.agent-approval { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.agent-approval > div { flex: 1; min-width: 200px; display: flex; flex-direction: column; }
+.agent-approval small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.context-meter { display: grid !important; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px !important; }
+.context-meter span { font-weight: 700; }
+.context-meter i { display: block; height: 6px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+.context-meter b { display: block; height: 100%; border-radius: inherit; background: var(--ok, #7fcf9a); transition: width .3s; }
+.context-meter b.is-mid { background: var(--warn, #e3b86c); }
+.context-meter b.is-high { background: var(--danger, #f08b97); }
+.context-meter small { grid-column: 1 / -1; }

@@ -43,6 +43,9 @@ class Action(Start):
     text:str=Field(default='',max_length=2000)
     key:Literal['Enter','Tab','Escape','Backspace','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End']='Enter'
     delta:int=Field(default=0,ge=-1500,le=1500)
+    # Agent actions name their target (button text) for the policy, and carry the person's approval when one was needed.
+    label:str|None=Field(default=None,max_length=200)
+    approval:str|None=Field(default=None,pattern=r'^[a-f0-9]{32}$')
 
 
 def state(store, value):
@@ -169,8 +172,18 @@ async def perform(value, body, *, actor='user', allowed_urls=()):
     from vercel import sandbox
     store=Store(); item=state(store,value)
     if item['status']!='running': raise HTTPException(409,'This browser session is not running.')
-    if actor=='agent' and body.operation not in {'inspect','capture','navigate','move','select_tab'}:
-        raise HTTPException(403,'Agent input actions are not enabled. Use manual browser control.')
+    if actor=='agent':
+        # The workspace's agent policy decides; page content never can. Irreversible clicks need a one-time approval.
+        from . import agent_policy
+        action_data=body.model_dump(exclude={'request_id','approval'})
+        page=store.get_json('browser-url',value) or ''
+        try:
+            agent_policy.check_browser_action(agent_policy.load(store),action_data,page)
+        except agent_policy.PolicyBlocked as blocked:
+            if not blocked.approval: raise HTTPException(403,str(blocked)) from None
+            if not agent_policy.consume_approval(store,body.approval,value,action_data):
+                request=agent_policy.request_approval(store,value,action_data,page,str(blocked))
+                raise HTTPException(428,{'message':str(blocked),'approval_id':request['id']}) from None
     if body.operation=='navigate':
         try: public_url(body.url or '')
         except ValueError as exc: raise HTTPException(422,str(exc)) from None
@@ -199,6 +212,7 @@ async def perform(value, body, *, actor='user', allowed_urls=()):
         frame=json.loads(output.value)
         if not isinstance(frame.get('screenshot'),str) or not frame['screenshot'].startswith('data:image/jpeg;base64,'): raise ValueError('Invalid browser image.')
         store.put_json('browser-last-event',value,{'operation':body.operation,'actor':actor,'captured_at':frame['captured_at']},expiry=900)
+        if isinstance(frame.get('url'),str): store.put_json('browser-url',value,frame['url'][:2000],expiry=900)
         latest=state(store,value)
         if latest['status']!='running': raise HTTPException(409,'The browser has stopped.')
         if body.operation=='inspect':

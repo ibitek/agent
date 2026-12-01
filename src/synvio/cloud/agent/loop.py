@@ -24,6 +24,26 @@ MAX_FORCED_CHECKS = 2
 READ_ONLY = {"search", "list_files", "read_file"}
 COMPACT_AFTER, KEEP_TURNS = 14, 6  # summarise when 14 turns accumulate, keep the last 6 verbatim
 MAX_SUMMARY = 7000
+MAX_TOOL_OUTPUT = 16000  # longer results stay in the archive; the model gets the start and a recall hint
+DEFAULT_CONTEXT = 128000
+
+
+def estimate_tokens(messages):
+    """A deliberately generous estimate (about 4 characters per token, images at 1,000)."""
+    size = 0
+    for message in messages:
+        size += len(message.content or "") + (len(json.dumps(message.tool_calls)) if message.tool_calls else 0) + 16
+        size += 4000 * len(message.images or [])
+    return size // 4
+
+
+def context_window(model):
+    try:
+        from ..model_router import summary
+        info = summary(model)
+        return int(info["context"]) if info and info.get("context") else DEFAULT_CONTEXT
+    except Exception:
+        return DEFAULT_CONTEXT
 
 RUNTIME_RULES = {
     "web": "Build a static website with plain HTML, CSS and JavaScript. Root index.html. No packages, build steps, external scripts or remote assets.",
@@ -64,7 +84,7 @@ class AgentMessage:
 SUMMARY_PREFIX = "Summary of earlier work (files are current; use recall for details, re-read only what you need):\n"
 
 
-def compact(messages, notes, summarise_turns=None):
+def compact(messages, notes, summarise_turns=None, force=False):
     """System + request + one running summary + the last KEEP_TURNS complete turns.
 
     Runs only when COMPACT_AFTER turns have accumulated, so the summariser is
@@ -75,7 +95,7 @@ def compact(messages, notes, summarise_turns=None):
     if rest and rest[0].role == "user" and rest[0].content.startswith(SUMMARY_PREFIX):
         previous, rest = rest[0].content[len(SUMMARY_PREFIX):], rest[1:]
     starts = [index for index, message in enumerate(rest) if message.role == "assistant"]
-    if len(starts) < COMPACT_AFTER:
+    if len(starts) < COMPACT_AFTER and not (force and len(starts) > KEEP_TURNS):
         return messages
     dropped, tail = rest[:starts[-KEEP_TURNS]], rest[starts[-KEEP_TURNS]:]
     fresh = (summarise_turns(dropped) if summarise_turns else None) or "\n".join(notes[-60:])
@@ -124,7 +144,14 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
     if application:
         from ..dev_environment import seed
         files, _ = seed(task, baseline)
-    max_steps = int(policy.get("steps_per_attempt", 40))
+    from ..agent_policy import load as agent_settings
+    limits = agent_settings(store if hasattr(store, "get_json") else None)
+    # The workspace's limits can only tighten the run policy, never loosen it.
+    max_steps = min(int(policy.get("steps_per_attempt", 40)), limits["run"]["max_steps"])
+    deadline = started + limits["run"]["max_minutes"] * 60
+    repeat_limit, compact_at = limits["run"]["repeat_limit"], limits["context"]["compact_at"]
+    window = context_window(model)
+    call_counts = {}
     max_calls = int(policy.get("tool_calls_per_task", 32)) * 2  # reads are cheap now; edits stay bounded by the guard
     box = sandbox if sandbox is not None else (vm.AgentSandbox(store, task) if vm.available(store) else None)
     tools = TOOLS + MEMORY_TOOLS + DELEGATE_TOOLS + (SANDBOX_TOOLS if box else [])
@@ -132,6 +159,7 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
     keeper = context_keeper(engine, model)
     archive = Archive()
     helpers = Subagents(engine, request=prompt_for(task), baseline=baseline, images=task.get("images"))
+    helpers.limit = min(helpers.limit, limits["run"]["max_delegations"])
     vision = model_sees_images(model)
     system = (PERSONA + "\n" + SYSTEM.format(steps=max_steps, sandbox=(WITH_SANDBOX if box else WITHOUT_SANDBOX) + "\n" + DELEGATION) + "\n\nRuntime: " + RUNTIME_RULES[runtime]
               + memory.prompt_block(memory.load(store, memory_key)["text"]))
@@ -173,8 +201,16 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
     try:
         for step in range(max_steps):
             check_stop()
+            if time.monotonic() > deadline:
+                stop_reason = f"Time limit reached ({limits['run']['max_minutes']} min). Saved work is kept; continue to resume."
+                break
             event({"event": "model_thinking", "step": step + 1})
-            messages = compact(messages, notes, (lambda dropped: summarise(engine, keeper, dropped)) if keeper else None)
+            used = estimate_tokens(messages)
+            messages = compact(messages, notes, (lambda dropped: summarise(engine, keeper, dropped)) if keeper else None,
+                               force=used * 100 >= window * compact_at)
+            used_after = estimate_tokens(messages)
+            event({"event": "context_usage", "tokens": used_after, "limit": window, "percent": round(used_after * 100 / window, 1),
+                   "compacted": used_after < used})
             result = engine.generate(messages, model=model, max_tokens=8000, temperature=0.2, tools=tools, tool_choice="auto")
             calls = (result.get("tool_calls") or [])[:MAX_CALLS_PER_TURN]
             text = result.get("content") or ""
@@ -211,6 +247,15 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
                     messages.append(AgentMessage("tool", "Finished.", tool_call_id=call.get("id")))
                     break
                 tool_calls += 1
+                # The same call with the same arguments again and again is a loop, whatever the tool.
+                signature = hashlib.sha256(json.dumps([name, args], sort_keys=True, default=str).encode()).hexdigest()
+                call_counts[signature] = call_counts.get(signature, 0) + 1
+                if call_counts[signature] >= repeat_limit * 2:
+                    stop_reason = "Kaelia repeated the same action without progress; stopped to protect your budget."
+                    event({"event": "strategy_change", "category": "loop_stopped", "attempt": call_counts[signature], "text": stop_reason})
+                    messages.append(AgentMessage("tool", "Stopped: this exact call was repeated too often.", tool_call_id=call.get("id")))
+                    guard.stopped = True
+                    break
                 try:
                     if name == "run_command":
                         if not box:
@@ -267,11 +312,16 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
                     if guard.failure("tool_error", f"{name}:{exc}") >= 3:
                         output += "\n" + STRATEGY
                     event({"event": "edit_rejected", "reason": str(exc)[:300]})
+                if call_counts[signature] >= repeat_limit:
+                    event({"event": "strategy_change", "category": "repeated_call", "attempt": call_counts[signature], "text": STRATEGY})
+                    output = f"{output}\n\nYou have made this exact call {call_counts[signature]} times. {STRATEGY}"
                 archive.add(step + 1, name, args, output)
+                if len(output) > MAX_TOOL_OUTPUT:
+                    output = output[:MAX_TOOL_OUTPUT] + f"\n… [{len(output) - MAX_TOOL_OUTPUT} more characters kept in the archive; use recall to get details]"
                 messages.append(AgentMessage("tool", output, tool_call_id=call.get("id")))
             messages += extra
             if finished or guard.stopped or tool_calls >= max_calls:
-                stop_reason = None if finished else ("Repeated the same problem; stopped to protect your budget." if guard.stopped else "Tool call limit reached.")
+                stop_reason = None if finished else (stop_reason or ("Repeated the same problem; stopped to protect your budget." if guard.stopped else "Tool call limit reached."))
                 break
         else:
             stop_reason = "Turn limit reached before finishing."
