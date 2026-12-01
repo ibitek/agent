@@ -586,7 +586,9 @@ class RoutedEngine:
             usage["synvio_cost_usd"] = str(call_cost(route, item, usage))
             usage["synvio_route"] = route
             self.last_route = route
-            result = {"content": content or "", "usage": usage, "model": model, "route": route}
+            # "length" means the output limit cut the answer; some routes repair cut-off JSON, so callers must check it.
+            result = {"content": content or "", "usage": usage, "model": model, "route": route,
+                      "finish_reason": data["choices"][0].get("finish_reason")}
             if calls:
                 result["tool_calls"] = [{"id": call.get("id"), "type": "function", "function": {
                     "name": (call.get("function") or {}).get("name", ""), "arguments": (call.get("function") or {}).get("arguments") or "{}"}}

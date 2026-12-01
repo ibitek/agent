@@ -59,6 +59,8 @@ async function load({ code, width, height, image, three }) {
   canvas.width = width; canvas.height = height
   try {
     if (!THREE && three) THREE = await importSource(three)
+    // Also global: generated helpers often reference THREE outside setup(). The frame is sandboxed, so this leaks nowhere.
+    if (THREE) globalThis.THREE = THREE
     mod = await importSource(code)
     if (typeof mod.setup !== 'function' || typeof mod.render !== 'function') throw new Error('The module must export setup() and render().')
     let picture = null

@@ -63,3 +63,15 @@ def test_without_a_connected_gateway_nothing_is_called(client, monkeypatch):
     monkeypatch.setattr(model_router.RoutedEngine, "generate", lambda *args, **kwargs: pytest.fail("No model call expected"))
     reply = client.post("/api/motion/draft", json=body())
     assert reply.status_code == 503 and "Connect Vercel AI Gateway" in reply.json()["detail"]
+
+
+def test_cut_off_output_is_refused_even_when_the_json_was_repaired():
+    from fastapi import HTTPException
+    from synvio.cloud.motion_code import parse
+    whole = json.dumps({"title": "Bar", "code": MODULE})
+    cut = json.dumps({"title": "Bar", "code": MODULE[:-40]})  # a route "healed" the JSON around cut-off code
+    assert parse(whole, "stop")["code"] == MODULE
+    for content, reason in ((whole, "length"), (cut, None)):
+        with pytest.raises(HTTPException) as caught:
+            parse(content, reason)
+        assert caught.value.status_code == 502 and "ran out of output space" in caught.value.detail

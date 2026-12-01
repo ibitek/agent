@@ -16,6 +16,7 @@ from .store import Store
 
 router = APIRouter(prefix="/api/motion")
 MAX_CODE = 24_000
+OUTPUT_TOKENS = 12_000  # reasoning models spend ~2k tokens thinking before the module itself
 RATIOS = {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (1080, 1080), "4:5": (1080, 1350)}
 
 CONTRACT = """You write one self-contained JavaScript ES module that renders an animation for Kaelia's motion player.
@@ -72,7 +73,12 @@ def messages_for(body):
     return items
 
 
-def parse(content):
+CUT_OFF = "The model ran out of output space before the animation was finished. Nothing was applied; try again or simplify the request."
+
+
+def parse(content, finish_reason=None):
+    if finish_reason == "length":
+        raise HTTPException(502, CUT_OFF)
     try:
         data = json.loads(content)
     except (TypeError, ValueError):
@@ -80,6 +86,8 @@ def parse(content):
     code = data.get("code") if isinstance(data, dict) else None
     if not isinstance(code, str) or not 40 <= len(code) <= MAX_CODE or "export function render" not in code or "export function setup" not in code:
         raise HTTPException(502, "The model's code does not follow the motion contract. Nothing was applied; try again.")
+    if not code.rstrip().endswith(("}", ";")):
+        raise HTTPException(502, CUT_OFF)  # a repaired, cut-off JSON string still parses
     return {"title": str(data.get("title") or "Motion")[:80], "summary": str(data.get("summary") or "")[:300], "code": code}
 
 
@@ -105,7 +113,7 @@ async def draft(body: Draft):
     def run():
         with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
             meter = MeteredEngine(engine, model, budget, persist)
-            result = meter.generate(messages_for(body), model=model, max_tokens=7000, temperature=0.4, response_format={"type": "json_object"})
+            result = meter.generate(messages_for(body), model=model, max_tokens=OUTPUT_TOKENS, temperature=0.4, response_format={"type": "json_object"})
             return result, meter.summary()
     try:
         result, cost = await asyncio.to_thread(run)
@@ -115,7 +123,7 @@ async def draft(body: Draft):
         if getattr(exc, "releases_reservation", False):
             raise HTTPException(402, str(exc)) from None
         raise
-    reply = {**parse(result.get("content")), "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
+    reply = {**parse(result.get("content"), result.get("finish_reason")), "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
              "cost_usd": cost.get("service_estimated_cost_usd")}
     store.put_json("motion-draft", body.request_id, reply, expiry=24 * 60 * 60)
     return reply
