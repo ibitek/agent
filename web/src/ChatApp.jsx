@@ -149,7 +149,7 @@ export default function ChatApp(){
       setConversationId(result.conversation_id)
       window.history.replaceState(null,'','?conversation='+result.conversation_id)
       setMessages(previous=>[...previous,result.message])
-      if(result.message.tool)runTool(result.message.tool)
+      if(result.message.tool)runTool(result.message.tool,attachments)
       if(result.message.project_images?.length){
         setSelected(result.message.task_id)
         setDetails(true)
@@ -186,12 +186,13 @@ export default function ChatApp(){
     }
   }
   // Kaelia's platform tools: the server validated the call, the workspace carries it out here.
-  async function runTool(tool){
+  async function runTool(tool,attachments=[]){
     const args=tool.args||{}
     try{
       if(tool.name==='motion'){
         if(!openVideoStudio('motion'))return
-        setMotionTransfer({id:uuid(),text:args.prompt,logo:Boolean(args.use_kaelia_logo),revise:Boolean(args.revise),fromChat:true})
+        // An image attached to the chat message is the reference; otherwise the Kaelia logo when asked for.
+        setMotionTransfer({id:uuid(),text:args.prompt,frame:attachments[0],logo:Boolean(args.use_kaelia_logo)&&!attachments.length,revise:Boolean(args.revise),fromChat:true})
       }else if(tool.name==='set_model'){
         const wanted=String(args.model||'').toLowerCase(),usable=models.filter(item=>item.available!==false)
         const found=usable.find(item=>item.id.toLowerCase()===wanted)||usable.find(item=>(item.label||'').toLowerCase()===wanted)||

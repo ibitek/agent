@@ -14,14 +14,21 @@ const IDEAS = [
 ]
 const uuid = () => crypto.randomUUID().replaceAll('-', '')
 // The Kaelia mark as a PNG reference, so vision models can trace the real logo instead of guessing.
-async function kaeliaLogoReference() {
+// An SVG reference keeps its exact vector (the model extrudes it with THREE.SVGLoader) plus a PNG the model can see.
+async function svgReference(svg) {
+  if (svg.length > 20000) throw new Error('Use an SVG up to 20 KB.')
   const picture = new Image()
-  picture.src = '/kaelia.svg'
+  picture.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   await picture.decode()
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 768
   canvas.getContext('2d').drawImage(picture, 0, 0, 768, 768)
-  return canvas.toDataURL('image/png')
+  return { url: canvas.toDataURL('image/png'), svg }
+}
+async function kaeliaLogoReference() {
+  const response = await fetch('/kaelia.svg')
+  if (!response.ok) throw new Error('The Kaelia logo could not be loaded.')
+  return svgReference(await response.text())
 }
 // Motion versions saved in the chat conversation (newest last).
 export function savedMotionVersions(messages) {
@@ -31,7 +38,7 @@ export function savedMotionVersions(messages) {
 const clock = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}.${Math.floor((value % 1) * 10)}`
 
 export default function MotionCode({ transfer, onTransfer, conversationId, saved, onSaved }) {
-  const [prompt, setPrompt] = useState(''), [ratio, setRatio] = useState('16:9'), [reference, setReference] = useState(null)
+  const [prompt, setPrompt] = useState(''), [ratio, setRatio] = useState('16:9'), [reference, setReference] = useState(null), [vector, setVector] = useState(null)
   const [versions, setVersions] = useState([]), [current, setCurrent] = useState(-1)
   const [status, setStatus] = useState('idle'), [error, setError] = useState(''), [runtimeError, setRuntimeError] = useState('')
   const [player, setPlayer] = useState({ ready: false, playing: false, t: 0, duration: 5, loop: false })
@@ -51,7 +58,7 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
     if (/\bTHREE\b/.test(item.code)) {
       try { three = await loadThree() } catch (cause) { setRuntimeError(cause.message); return }
     }
-    const message = { type: 'load', code: item.code, width: w, height: h, image: item.image || null, three }
+    const message = { type: 'load', code: item.code, width: w, height: h, image: item.image || null, svg: item.svg || null, three }
     if (booted.current) send(message); else pending.current = message
   }, [send])
 
@@ -67,17 +74,18 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
     if (restored.length) load(restored.at(-1))
   }, [conversationId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function draft({ text, base, fixError, image, fromChat = false }) {
+  async function draft({ text, base, fixError, image, svg, fromChat = false }) {
     const picture = image !== undefined ? image : reference
+    const outline = svg !== undefined ? svg : image !== undefined ? null : vector || base?.svg || null
     setStatus(fixError ? 'fixing' : 'drafting'); setError('')
     try {
       const request_id = uuid()
       const reply = await getJSON('/api/motion/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        request_id, prompt: text, ratio: base?.ratio || ratio, has_image: Boolean(picture), images: picture ? [picture] : [], from_chat: fromChat,
+        request_id, prompt: text, ratio: base?.ratio || ratio, has_image: Boolean(picture), images: picture ? [picture] : [], svg: outline, from_chat: fromChat,
         previous_code: base?.code || null, original_prompt: base?.prompt || null, error: fixError || null,
         conversation_id: ownConversation.current || conversationId || null }) })
       // A version remembers the request it started from, so later revisions keep that intent.
-      const item = { ...reply, id: request_id + '-reply', prompt: base?.prompt || text, change: base ? text : null, image: picture,
+      const item = { ...reply, id: request_id + '-reply', prompt: base?.prompt || text, change: base ? text : null, image: picture, svg: outline,
         parent: base?.id || null, fixed: Boolean(fixError) }
       delete item.messages
       setVersions(previous => { const next = [...previous, item].slice(-12); setCurrent(next.length - 1); return next })
@@ -136,16 +144,19 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
     if (transfer.frame) setReference(transfer.frame)
     onTransfer?.(transfer)
     if (status === 'drafting' || status === 'fixing') return
-    const start = image => draft({ text: transfer.text, base: version && transfer.revise ? version : null, image, fromChat: Boolean(transfer.fromChat) })
+    const start = (image, svg) => draft({ text: transfer.text, base: version && transfer.revise ? version : null, image, svg, fromChat: Boolean(transfer.fromChat) })
     // Kaelia's motion tool can ask for her own logo as the reference.
-    if (transfer.logo) kaeliaLogoReference().then(url => { setReference(url); start(url) }).catch(() => start(transfer.frame))
-    else start(transfer.frame)
+    if (transfer.logo) kaeliaLogoReference().then(logo => { setReference(logo.url); setVector(logo.svg); start(logo.url, logo.svg) }).catch(() => start(transfer.frame))
+    else { if (transfer.frame) setVector(null); start(transfer.frame, transfer.frame ? null : undefined) }
   }, [transfer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function attach(event) {
     const file = event.target.files?.[0]; event.target.value = ''
     if (!file) return
-    try { setReference((await readReferenceImage(file)).url) } catch (cause) { setError(cause.message) }
+    try {
+      if (file.type === 'image/svg+xml') { const logo = await svgReference(await file.text()); setReference(logo.url); setVector(logo.svg) }
+      else { setReference((await readReferenceImage(file)).url); setVector(null) }
+    } catch (cause) { setError(cause.message) }
   }
   function applyCode() {
     const item = { ...version, id: uuid(), code: codeDraft, manual: true, title: version.title + ' (edited)' }
@@ -166,10 +177,10 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
       <div className="motion-ideas">{IDEAS.map(idea => <button key={idea.label} type="button" disabled={busy} onClick={() => setPrompt(idea.text)}>{idea.label}</button>)}</div>
       <div className="motion-options">
         <label>Format<select value={ratio} disabled={busy} onChange={event => setRatio(event.target.value)}>{Object.keys(MOTION_RATIOS).map(item => <option key={item}>{item}</option>)}</select></label>
-        <label className="motion-ref">{reference ? <><img src={reference} alt="Reference"/><button type="button" aria-label="Remove reference" onClick={() => setReference(null)}><X size={12}/></button></> : <><ImagePlus size={15}/>Reference image</>}
-          {!reference && <input type="file" accept={imageTypes.join(',')} hidden onChange={attach}/>}</label>
+        <label className="motion-ref">{reference ? <><img src={reference} alt="Reference"/><button type="button" aria-label="Remove reference" onClick={() => { setReference(null); setVector(null) }}><X size={12}/></button></> : <><ImagePlus size={15}/>Reference image</>}
+          {!reference && <input type="file" accept={[...imageTypes, 'image/svg+xml'].join(',')} hidden onChange={attach}/>}</label>
         {!reference && <button type="button" className="motion-logo" disabled={busy} title="Use the Kaelia logo as the reference"
-          onClick={() => kaeliaLogoReference().then(setReference).catch(() => setError('The Kaelia logo could not be loaded.'))}><KaeliaMark size={18}/>Kaelia logo</button>}
+          onClick={() => kaeliaLogoReference().then(logo => { setReference(logo.url); setVector(logo.svg) }).catch(() => setError('The Kaelia logo could not be loaded.'))}><KaeliaMark size={18}/>Kaelia logo</button>}
       </div>
       <div className="motion-actions">
         <button type="button" className="motion-primary" disabled={busy || prompt.trim().length < 3} onClick={() => draft({ text: prompt.trim() })}>

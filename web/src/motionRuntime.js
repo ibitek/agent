@@ -54,7 +54,7 @@ const importSource = async source => {
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
   try { return await import(url) } finally { URL.revokeObjectURL(url) }
 }
-async function load({ code, width, height, image, three }) {
+async function load({ code, width, height, image, svg, three }) {
   stop(); mod = null; state = null; size = { width, height }
   canvas.width = width; canvas.height = height
   try {
@@ -63,7 +63,7 @@ async function load({ code, width, height, image, three }) {
     if (typeof mod.setup !== 'function' || typeof mod.render !== 'function') throw new Error('The module must export setup() and render().')
     let picture = null
     if (image) { picture = new Image(); picture.src = image; await picture.decode() }
-    state = await mod.setup({ canvas, width, height, THREE, image: picture })
+    state = await mod.setup({ canvas, width, height, THREE, image: picture, svg: svg || null })
     duration = Math.min(20, Math.max(1, Number(mod.duration) || 5)); loop = Boolean(mod.loop); offset = 0
     if (draw(0)) post({ type: 'ready', duration, loop })
   } catch (error) { post({ type: 'error', message: describe(error, 'setup') }) }

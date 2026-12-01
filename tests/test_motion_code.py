@@ -113,3 +113,13 @@ def test_drafts_started_by_the_chat_tool_add_only_kaelias_reply(client, drafted)
     login(client)
     reply = client.post("/api/motion/draft", json=body(request_id="2" * 32, from_chat=True)).json()
     assert [item["role"] for item in reply["messages"]] == ["assistant"]
+
+
+def test_an_svg_logo_is_sent_as_exact_vector_with_a_tested_example(client, drafted):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" rx="3" fill="#242424"/></svg>'
+    login(client)
+    reply = client.post("/api/motion/draft", json=body(request_id="3" * 32, svg=svg)).json()
+    ask = drafted[0]["messages"][1].content
+    assert svg in ask and "THREE.SVGLoader().parse(svg)" in ask
+    assert "THREE.SVGLoader" in drafted[0]["messages"][0].content and "svg }" in drafted[0]["messages"][0].content
+    assert reply["messages"][-1]["motion"]["svg"] == svg

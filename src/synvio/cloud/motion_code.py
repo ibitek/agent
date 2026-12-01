@@ -24,7 +24,7 @@ CONTRACT = """You write one self-contained JavaScript ES module that renders an 
 Contract (follow exactly):
 - export const duration = <seconds, 2-20>;
 - export const loop = <true|false>;  // true when the motion should loop seamlessly
-- export function setup({ canvas, width, height, THREE, image }) { ...; return state; }
+- export function setup({ canvas, width, height, THREE, image, svg }) { ...; return state; }
 - export function render(state, t, { width, height }) { ... }   // draw the frame at time t (seconds)
 
 Rules:
@@ -32,10 +32,19 @@ Rules:
 - Draw only into the given canvas. For 3D use THREE (three.js, already provided; do not import it) with
   new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }) and call renderer.render(scene, camera) inside render.
   For 2D use canvas.getContext('2d'). Pick whichever fits the request; real 3D rotation needs THREE.
+  THREE also carries these addons: THREE.SVGLoader, THREE.RoomEnvironment (scene.environment = new THREE.PMREMGenerator(renderer)
+  .fromScene(new THREE.RoomEnvironment(), 0.04).texture for soft studio reflections), THREE.RoundedBoxGeometry and
+  THREE.BufferGeometryUtils. Use MeshPhysicalMaterial with clearcoat for glossy objects and renderer.toneMapping = THREE.ACESFilmicToneMapping.
 - No network, no imports, no DOM outside the canvas, no external fonts or images. `image` is the optional user reference
   (an HTMLImageElement or null); use it when given (e.g. as a texture or drawn bitmap).
 - Build shapes from geometry and paths yourself (e.g. THREE.Shape + ExtrudeGeometry for a 3D logo, lights and a camera).
   Recreate third-party brand marks only as simple generic shapes; do not claim to reproduce official artwork.
+- When `svg` is given (a string) it is the exact vector of the user's logo: build the logo from it, never redraw it by hand.
+  const data = new THREE.SVGLoader().parse(svg); for each path: fills via THREE.SVGLoader.createShapes(path) and strokes
+  via THREE.SVGLoader.pointsToStroke(subPath.getPoints(), path.userData.style) (skip fill/stroke 'none'), ExtrudeGeometry
+  with small bevels, a material in path.color, each path slightly in front of the previous one (z += depth) so layers keep
+  their SVG order. Put everything in a group, flip it (group.scale.y = -1), call group.updateMatrixWorld(true), centre it
+  with a Box3 and scale it to fit.
 - When a reference image is attached it is the user's own artwork: trace its silhouette, proportions, colours and details
   faithfully (shape by shape) instead of inventing a different mark, and keep it recognisable in every frame.
 - Make curves look smooth and rounded, never faceted: curveSegments >= 48, bevelEnabled with bevelSegments >= 8,
@@ -46,12 +55,55 @@ Rules:
 Reply with JSON only: {"title": "<short title>", "summary": "<one sentence on what it shows>", "code": "<the module>"}"""
 
 
+# A working module for an SVG logo (tested in the player); the model adapts it instead of guessing the API.
+SVG_EXAMPLE = """export const duration = 8
+export const loop = true
+export function setup({ canvas, width, height, THREE, svg }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true })
+  renderer.setSize(width, height, false)
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  const scene = new THREE.Scene()
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture
+  const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 100)
+  camera.position.set(0, 0, 9)
+  const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(-4, 3, 5); scene.add(key)
+  const logo = new THREE.Group()
+  let z = 0
+  for (const path of new THREE.SVGLoader().parse(svg).paths) {
+    const style = path.userData.style
+    const material = new THREE.MeshPhysicalMaterial({ color: path.color, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 })
+    const geometries = []
+    if (style.fill && style.fill !== 'none') for (const shape of THREE.SVGLoader.createShapes(path))
+      geometries.push(new THREE.ExtrudeGeometry(shape, { depth: 2, bevelEnabled: true, bevelSize: 0.6, bevelThickness: 0.6, bevelSegments: 8, curveSegments: 48 }))
+    if (style.stroke && style.stroke !== 'none') for (const sub of path.subPaths) {
+      const geometry = THREE.SVGLoader.pointsToStroke(sub.getPoints(64), style)
+      if (geometry) geometries.push(geometry)
+    }
+    for (const geometry of geometries) { const mesh = new THREE.Mesh(geometry, material); mesh.position.z = z; logo.add(mesh) }
+    z += 2.2
+  }
+  logo.scale.set(0.05, -0.05, 0.05)
+  logo.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(logo), centre = box.getCenter(new THREE.Vector3())
+  logo.position.sub(centre)
+  const pivot = new THREE.Group(); pivot.add(logo); scene.add(pivot)
+  return { renderer, scene, camera, pivot }
+}
+export function render({ renderer, scene, camera, pivot }, t) {
+  const a = (t / duration) * Math.PI * 2
+  pivot.rotation.set(-0.12, Math.sin(a) * 0.6, -0.1)
+  renderer.render(scene, camera)
+}
+"""
+
 class Draft(BaseModel):
     prompt: str = Field(min_length=3, max_length=3500)
     ratio: str = Field(default="16:9", pattern=r"^(?:16:9|9:16|1:1|4:5)$")
     has_image: bool = False
     # The reference itself (PNG/JPEG data URL), shown to vision models so they can follow the artwork.
     images: Images = Field(default_factory=list)
+    # The exact vector of the reference (an SVG logo), passed to setup() as `svg`.
+    svg: str | None = Field(default=None, max_length=20_000)
     previous_code: str | None = Field(default=None, max_length=MAX_CODE)
     # The request that produced previous_code, so a revision keeps the original intent.
     original_prompt: str | None = Field(default=None, max_length=3500)
@@ -86,7 +138,9 @@ def messages_for(body, can_see=False):
     revising = bool(body.previous_code) and not body.error
     first = (body.original_prompt or body.prompt) if body.previous_code else body.prompt
     ask = f"Canvas: {width}x{height} ({body.ratio}). Reference image provided: {note}.\nRequest: {first}"
-    items = [Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
+    if body.svg:
+        ask += "\nThe reference is also an exact SVG vector, passed to setup() as `svg`; build the logo from it:\n```svg\n" + body.svg + "\n```\nA tested module that extrudes an SVG logo; adapt it to the request and keep its SVG parsing:\n```js\n" + SVG_EXAMPLE + "```"
+    items =[Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
     if body.previous_code:
         items.append(Message(role=Role.ASSISTANT, content=json.dumps({"title": "Current version", "summary": "", "code": body.previous_code})))
         follow = (f"The module failed in the player with this error:\n{body.error}\nFix the cause and return the full corrected module."
@@ -116,6 +170,7 @@ def remember(store, body, reply):
         "Naprawiłam animację" if polish else "I fixed the animation") if body.error else (
         "Gotowe, oto animacja" if polish else "Here is the animation")
     motion = {key: reply.get(key) for key in ("title", "summary", "code", "model", "route", "ratio", "cost_usd")}
+    motion["svg"] = body.svg
     motion["prompt"] = body.original_prompt or body.prompt if body.previous_code else body.prompt
     assistant = {"id": body.request_id + "-reply", "role": "assistant", "kind": "motion",
                  "content": f"{verb}: **{reply['title']}**. {reply['summary']}".strip(), "motion": motion,
