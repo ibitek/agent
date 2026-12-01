@@ -48,6 +48,8 @@ Opcjonalnie, dla modeli innych dostawców (Claude, Gemini, Qwen, Mistral…):
 | `OPENROUTER_API_KEY` | Klucz OpenRouter — włącza drugą trasę |
 | `SYNVIO_OPENROUTER_FEE` | Opcjonalnie: prowizja OpenRouter doliczana przy porównaniu cen, domyślnie `0.055` |
 
+Tryb (Zbalansowany / Oszczędny / Maksymalny), budżety (domyślnie 1 USD rozmowa, 5 USD zadanie agentowe, multimodalne bez budżetu), dzienny limit konta (domyślnie 25 USD), limit jednego zadania obraz/wideo (15 USD) i polityka prywatności (domyślnie: dostawcy nie trenują na danych) ustawia się w aplikacji: **Settings → Modes & limits**. `SYNVIO_LIMIT_CEILING_USD` (domyślnie 1000) chroni tylko przed literówką. Projekt: [docs/MODEL_ROUTING_DESIGN.md](docs/MODEL_ROUTING_DESIGN.md).
+
 Zasady routingu (`src/synvio/cloud/model_router.py`): model dostępny w obu miejscach idzie trasą tańszą dla typowego zapytania (z prowizją OpenRouter), model dostępny tylko w jednym — tą jedyną trasą. Lista modeli pokazuje wybraną trasę i oszczędność. Ceny są pobierane z publicznych katalogów najwyżej co 6 godzin (lub od razu przez `POST /api/models/refresh`) i zapisywane w Redis. Do OpenRouter wysyłamy `provider.data_collection: "deny"`; warianty `:free` i inne nie są oferowane. Odmowa trasy (401/402/403/429) przełącza na drugą trasę; timeout i błąd 5xx nie są ponawiane automatycznie. Budżet rezerwuje koszt według najdroższej trasy i progu, a zapisuje koszt trasy, która faktycznie odpowiedziała.
 
 Nie umieszczaj wartości w kodzie, repozytorium ani w czacie. Hasło do SYNVIO i klucz OpenAI to **dwie różne rzeczy**. Aplikacja bez ustawionego hasła i sekretu nie udostępni prywatnego API.

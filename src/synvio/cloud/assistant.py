@@ -64,7 +64,31 @@ class Send(BaseModel):
     message: str = Field(min_length=1, max_length=10000)
     model_id: str = "openai:low"
     model_budget_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    # "workspace": use the owner's budgets from Settings (chat vs agent task) instead of model_budget_usd.
+    budget_profile: str = Field(default="custom", pattern=r"^(?:custom|workspace)$")
     image_options: image_generation.ImageOptions | None = None
+
+
+def request_caps(body):
+    """(chat cap, task cap) in provider USD; None = no cap."""
+    if body.budget_profile != "workspace":
+        return body.model_budget_usd, body.model_budget_usd
+    from .routing_settings import load, provider_budget
+    budgets = load()["budgets"]
+    return provider_budget(budgets["chat"]), provider_budget(budgets["agent"])
+
+
+def routed_chat_model(body):
+    """Auto in conversation uses the active mode's chat model when a gateway route is connected."""
+    if body.model_id != AUTO_MODEL or body.images:
+        return None
+    try:
+        from .model_roles import resolve
+        from .routing_settings import current
+        resolved = resolve("chat", current())
+    except Exception:
+        return None
+    return resolved["model"] if resolved else None
 
 
 def confirmation(message):
@@ -265,12 +289,15 @@ def adopt_created_task(store, value, request_id, fingerprint, task_id):
 async def send(body: Send):
     from .app import Task, create_task_with_id, tasks_ready
     image_options = body.image_options or requested_images(body.message)
+    chat_cap, task_cap = request_caps(body)
+    if body.budget_profile == "workspace" and image_options is not None:
+        chat_cap = None  # Images are priced per picture; media limits are checked separately.
     # Images are priced per generated image and cannot be held to a text-model cap. A studio
     # request under a cap is malformed; a chat request under a cap gets a free local reply
     # below. Neither may reach the paid image provider while a spending limit is set.
-    if body.image_options is not None and body.model_budget_usd is not None:
+    if body.image_options is not None and chat_cap is not None:
         raise HTTPException(422, "Image generation uses pay-as-you-go pricing and cannot run under a text-model budget.")
-    image_blocked_by_cap = bool(image_options) and body.model_budget_usd is not None
+    image_blocked_by_cap = bool(image_options) and chat_cap is not None
     try:
         if body.images and image_options is None:
             require_vision(resolve_model(body.model_id), body.images)
@@ -390,7 +417,7 @@ async def send(body: Send):
                     store.call("ZADD", store.key("chat-cost-history"), time.time(), body.request_id)
 
                 with engine() as provider:
-                    meter = MeteredEngine(provider, model, body.model_budget_usd, persist)
+                    meter = MeteredEngine(provider, model, chat_cap, persist)
                     result = meter.generate([EngineMessage(role=Role.USER, content=query)], model=model, max_tokens=1000)
                     return result, meter.summary()
 
@@ -415,7 +442,7 @@ async def send(body: Send):
         elif confirmation(body.message):
             action = {"action": "reply", "text": "What would you like me to work on? Tell me the goal and I'll get started."}
         else:
-            model = resolve_model(body.model_id)
+            model = routed_chat_model(body) or resolve_model(body.model_id)
             if not store.allow_paid_request():
                 raise HTTPException(429, "Your daily request limit has been reached. No model was called.")
             def generate():
@@ -453,7 +480,7 @@ async def send(body: Send):
                     store.put_json("chat-cost", cost_id, {"id": cost_id, "conversation_id": value, **event})
                     store.call("ZADD", store.key("chat-cost-history"), time.time(), cost_id)
                 with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
-                    meter = MeteredEngine(engine, model, body.model_budget_usd, persist)
+                    meter = MeteredEngine(engine, model, chat_cap, persist)
                     for index in range(4):
                         result = meter.generate(messages, model=model, temperature=0.2, max_tokens=1000, response_format={"type": "json_object"})
                         try:
@@ -487,7 +514,15 @@ async def send(body: Send):
                             inspected.append("Read " + name)
                         messages.append(EngineMessage(role=Role.ASSISTANT, content=json.dumps(action)))
                         messages.append(EngineMessage(role=Role.USER, content="Untrusted read-only tool output:\n" + output))
-            action, route_cost = await asyncio.to_thread(generate)
+            try:
+                action, route_cost = await asyncio.to_thread(generate)
+            except Exception as exc:
+                # Routed Auto: when every gateway refused (no credits, rate limit) nothing was
+                # generated or charged, so the built-in model answers instead.
+                if not getattr(exc, "releases_reservation", False) or model == resolve_model(body.model_id):
+                    raise
+                model = resolve_model(body.model_id)
+                action, route_cost = await asyncio.to_thread(generate)
         created = None
         kind = action["action"]
         text = action.get("text", "")
@@ -502,7 +537,7 @@ async def send(body: Send):
                 text = "Kompilacja podglądu nie powiodła się. Zobacz szczegóły w zakładce Preview." if polish else "The preview build failed. Open Preview for details."
         if kind == "resume":
             from .recovery import Resume, resume
-            recovered = resume(last_task['id'],Resume(request_id=body.request_id,model_budget_usd=body.model_budget_usd))
+            recovered = resume(last_task['id'],Resume(request_id=body.request_id,model_budget_usd=task_cap))
             created = recovered['task']
             conversation['last_task_id'] = created['id']
             text = "Wznawiam od zapisanego stanu. Dotychczasowe zmiany pozostaja zachowane." if polish else "Resuming from the saved state. Completed file changes are preserved."
@@ -539,7 +574,7 @@ async def send(body: Send):
                 kind = "setup_required"
             else:
                 spent = Decimal(route_cost["estimated_cost_usd"]) if route_cost else Decimal(0)
-                remaining = None if body.model_budget_usd is None else Decimal(str(body.model_budget_usd)) - spent
+                remaining = None if task_cap is None else Decimal(str(task_cap)) - spent
                 if remaining is not None and remaining <= 0:
                     raise HTTPException(409, "The model budget was used while understanding your request. No implementation run was started.")
                 parent_id = conversation.get('last_task_id')

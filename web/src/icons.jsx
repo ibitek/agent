@@ -66,6 +66,12 @@ import { Wallet as PhWallet } from '@phosphor-icons/react/dist/csr/Wallet'
 import { WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { X as PhX } from '@phosphor-icons/react/dist/csr/X'
 import { XCircle as PhXCircle } from '@phosphor-icons/react/dist/csr/XCircle'
+import { Crown as PhCrown } from '@phosphor-icons/react/dist/csr/Crown'
+import { Leaf as PhLeaf } from '@phosphor-icons/react/dist/csr/Leaf'
+import { Scales as PhScales } from '@phosphor-icons/react/dist/csr/Scales'
+import { ShieldWarning as PhShieldWarning } from '@phosphor-icons/react/dist/csr/ShieldWarning'
+import { Warning as PhWarning } from '@phosphor-icons/react/dist/csr/Warning'
+import { Info as PhInfo } from '@phosphor-icons/react/dist/csr/Info'
 
 // Small directional and status glyphs read better solid; everything else is duotone.
 const BOLD = new Set([PhArrowDown, PhArrowUp, PhArrowUpRight, CaretDown, CaretRight, PhCheck, PhPlus, PhX, CircleNotch])
@@ -137,6 +143,12 @@ export const Save = icon(FloppyDisk)
 export const Search = icon(MagnifyingGlass)
 export const Settings2 = icon(SlidersHorizontal)
 export const ShieldCheck = icon(PhShieldCheck)
+export const Crown = icon(PhCrown)
+export const Leaf = icon(PhLeaf)
+export const Scales = icon(PhScales)
+export const ShieldWarning = icon(PhShieldWarning)
+export const Warning = icon(PhWarning)
+export const Info = icon(PhInfo)
 export const Sparkles = icon(Sparkle)
 export const Square = icon(PhSquare)
 export const Sun = icon(PhSun)

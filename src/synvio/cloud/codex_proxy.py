@@ -125,9 +125,18 @@ async def response(value:str,request:Request):
             store.fields(value, failure_kind='budget', pause_message=message)
             # 409, not 429: a client must not retry a spending stop as if it were a rate limit.
             raise HTTPException(409, message)
+        from . import spend
+        try:
+            hold=spend.reserve(reserve,store)
+        except spend.DailyLimitReached as exc:
+            store.fields(value, failure_kind='budget', pause_message=str(exc))
+            raise HTTPException(409, str(exc)) from None
         entry={'sequence':len(calls)+1,'model':task['model'],'state':'reserved','reserved_usd':usd(reserve)}
         calls.append(entry)
-        store.write_cost(value,record(task,calls,spent,reserve))
+        try:
+            store.write_cost(value,record(task,calls,spent,reserve))
+        except Exception:
+            spend.release(hold);raise
     except WorkPaused as exc:
         release()
         raise HTTPException(409, str(exc)) from None
@@ -141,6 +150,7 @@ async def response(value:str,request:Request):
                 async with api.stream('POST','https://api.openai.com/v1/responses',json=data,
                         headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'}) as upstream:
                     if 400<=upstream.status_code<500:
+                        spend.release(hold)
                         entry.update(state='rejected',provider_status=upstream.status_code)
                         store.write_cost(value,record(task,calls,spent,Decimal(0)))
                         completed=True
@@ -169,6 +179,7 @@ async def response(value:str,request:Request):
                                     cost=((details['input_tokens']-cached)*ri*2+cached*rc*2+details['output_tokens']*ro*Decimal('1.5'))/1_000_000
                                 search_calls=sum(item.get('type')=='web_search_call' for item in result.get('output',[]))
                                 cost+=Decimal('.01')*search_calls
+                                spend.settle(hold,cost)
                                 entry.update(state='recorded',estimated_cost_usd=usd(cost),provider_response_id=result.get('id'),web_search_calls=search_calls,reservation_exceeded=cost>reserve,**details)
                                 store.write_cost(value,record(task,calls,spent+cost,Decimal(0)))
                                 completed=True

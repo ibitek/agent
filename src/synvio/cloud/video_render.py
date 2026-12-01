@@ -257,12 +257,28 @@ async def quote_storyboard(value: BoardKey):
     return await storyboard_quote(value, Store())
 
 
+def media_limit_check(amount):
+    """Owner limits for one image/video job (service prices) and the daily account limit."""
+    from . import routing_settings, spend
+    from .retail import FACTOR
+    settings = routing_settings.current()
+    for value, name in ((settings["limits"]["media_job_usd"], "single image/video job limit"), (settings["budgets"]["media"], "image and video budget")):
+        if value is not None and amount > Decimal(value):
+            raise HTTPException(409, f"This render is estimated at ${amount:.2f}, above your {name} of ${Decimal(value):.2f}. "
+                                     "Change it in Settings → Modes & limits.")
+    try:
+        spend.check(amount / FACTOR)
+    except spend.DailyLimitReached as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
 @router.post(BATCH_PATH, status_code=202)
 async def render_storyboard(value: BoardKey, body: BatchRequest):
     store = Store()
     quote = await storyboard_quote(value, store)
     if quote["quote"] != body.quote:
         raise HTTPException(409, "The storyboard or its price changed. Get a fresh estimate.")
+    media_limit_check(Decimal(quote["estimate_usd"]))
 
     async def start(row):
         request_id = hashlib.sha256((quote["revision"] + row["id"]).encode()).hexdigest()[:32]
@@ -328,6 +344,7 @@ async def render_scene(value: BoardKey, scene_id: SceneKey, body: RenderRequest)
             if latest["request"] == request:
                 return public_job(latest)
             raise HTTPException(409, "This scene already has a render that is still being checked.")
+        media_limit_check(amount)
         if not store.allow_paid_request():
             raise HTTPException(429, "Your daily request limit has been reached. No render was started.")
         payload = scene_payload(store, board, index, body, model, cast)
@@ -337,7 +354,12 @@ async def render_scene(value: BoardKey, scene_id: SceneKey, body: RenderRequest)
         store.put_json("video-submit-payload", job_key, payload, expiry=RESUME_SECONDS)
         store.put_json("video-job", job_key, job)
         store.put_json("video-latest", scope, job_key)
-        return await submit_saved_render(store, job_key, job, payload)
+        started = await submit_saved_render(store, job_key, job, payload)
+        if started.get("status") not in {"failed", "blocked"}:
+            from . import spend
+            from .retail import FACTOR
+            spend.record(amount / FACTOR, store)
+        return started
 
 
 @router.post(SCENE_PATH + "/resume/{request_id}", status_code=202)

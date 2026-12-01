@@ -1,6 +1,8 @@
 # Kaelia: routing modeli, tryby, podagenci i okno kontekstowe (projekt)
 
-Status: projekt do akceptacji, 2026-12-01. Nic z tego dokumentu nie jest jeszcze zaimplementowane poza warstwą tras (`model_router.py`: Vercel AI Gateway / OpenRouter, wybór tańszej trasy).
+Status (2026-12-01): **zaimplementowane etapy 1–3** (sekcja 12): karta modelu z możliwościami i prywatnością, ceny zależne od dostawcy, filtr prywatności wymuszany w zapytaniach, dzienny limit i budżety edytowalne przez właściciela, tryby z rozwiązywaniem ról, panel „Modes & limits” i rozwijane specyfikacje modeli. Auto w rozmowie korzysta z roli `chat` aktywnego trybu (z powrotem do wbudowanego modelu, gdy bramy odmówią). Pozostałe role są skonfigurowane i widoczne, ale czekają na etapy 4–8.
+
+Kod: `model_router.py` (trasy, prywatność, ceny dostawców), `model_roles.py` + `routing_profiles.json` (role, tryby, karty), `routing_settings.py` (ustawienia właściciela), `spend.py` (dzienny limit), UI: `RoutingSettings.jsx`, `ModelDetails.jsx`.
 
 Ceny w tabelach to **ceny katalogowe Vercel AI Gateway sprawdzone 2026-12-01** (USD za 1M tokenów, wejście / wyjście). Katalogu OpenRouter nie dało się odczytać ze środowiska deweloperskiego; router i tak porówna obie trasy na żywo. **Ocena jakości modeli w tabelach to wstępny osąd, nie wynik benchmarku**. Przed ustaleniem domyślnych przypisań trzeba je potwierdzić na naszych zadaniach (sekcja 11).
 

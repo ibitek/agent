@@ -183,6 +183,39 @@ def models():
     return {"items": model_catalog()}
 
 
+@app.get("/api/routing")
+def routing_overview():
+    """Modes, roles with resolved models, model cards, settings and today's spend."""
+    from . import model_roles, model_router, routing_settings, spend
+    from .retail import service_amount
+    model_router.sync()
+    settings = routing_settings.load()
+    try:
+        spent = spend.today()
+    except Exception:
+        spent = None
+    return {"settings": settings, "ceiling_usd": str(routing_settings.ceiling()),
+            "today": {"spent_usd": None if spent is None else service_amount(spent), "limit_usd": settings["limits"]["daily_usd"]},
+            "connected": {route: model_router.connected(route) for route in model_router.ENDPOINTS},
+            **model_roles.overview(settings)}
+
+
+@app.put("/api/routing")
+def update_routing(request: Request, body: dict):
+    from . import routing_settings
+    auth.check_origin(request)
+    if not storage_ready():
+        raise HTTPException(503, "Connect Redis storage to save settings.")
+    unknown = set(body) - {"mode", "privacy", "budgets", "limits", "roles"}
+    if unknown:
+        raise HTTPException(422, "Unknown settings: " + ", ".join(sorted(unknown)))
+    try:
+        saved = routing_settings.save(get_store(), body)
+    except routing_settings.SettingsError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return routing_overview() | {"settings": saved}
+
+
 @app.post("/api/models/refresh")
 def refresh_models():
     """Fetch current Vercel AI Gateway and OpenRouter prices now (connected routes only)."""

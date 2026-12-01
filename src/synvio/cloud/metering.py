@@ -188,11 +188,20 @@ class MeteredEngine:
             reservation += WEB_SEARCH_FEE + 8000 * rate_in / MILLION
         if self.budget is not None and self.spent + self.reserved_unknown + reservation > self.budget:
             raise BudgetExceeded("The AI budget has been reached. No further model call was sent.")
+        from . import spend
+        try:
+            hold = spend.reserve(reservation)
+        except spend.DailyLimitReached as exc:
+            raise BudgetExceeded(str(exc)) from None
         entry = {"sequence": len(self.calls) + 1, "model": model, "state": "reserved", "reserved_usd": usd(reservation)}
         self.calls.append(entry)
         self.reserved_unknown += reservation
         # Persist first. Storage failure must prevent the provider request.
-        self.persist({"event": "model_cost", **self.summary()})
+        try:
+            self.persist({"event": "model_cost", **self.summary()})
+        except Exception:
+            spend.release(hold)
+            raise
         try:
             if self.observed:
                 self.observed.usage = None
@@ -218,11 +227,13 @@ class MeteredEngine:
             from openai import APIStatusError
             if (isinstance(exc, APIStatusError) and exc.status_code in {400, 401, 403, 404, 413, 422, 429}) or getattr(exc, "releases_reservation", False):
                 self.reserved_unknown -= reservation
+                spend.release(hold)
                 entry.update(state='rejected', provider_status=getattr(exc, "status_code", None))
             self.persist({"event": "model_cost", **self.summary()})
             raise
         self.reserved_unknown -= reservation
         self.spent += cost
+        spend.settle(hold, cost)
         entry.update(state="recorded", estimated_cost_usd=usd(cost), **usage)
         if result.get('response_id'):
             entry['provider_response_id'] = result['response_id']

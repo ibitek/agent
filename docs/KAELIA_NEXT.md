@@ -2,6 +2,16 @@
 
 Aktualizacja 17 listopada 2026: użytkownik wznowił pracę. Ukończono etap natywnych narzędzi dla Astry/Sol oraz ochrony checkpointów.
 
+## Tryby, limity i prywatność — 2026-12-01
+
+- Panel **Modes & limits**: 3 tryby (Balanced rekomendowany, Economy, Maximum) z podglądem modelu i kosztu, lista ról z modelem wybranym na żywo i możliwością nadpisania, budżety (1 / 5 USD, multimodalne bez budżetu), limity (dzienny 25 USD, jedno zadanie obraz/wideo 15 USD, próg potwierdzenia 0,50 USD), polityka prywatności z ostrzeżeniami. Wszystko edytowalne przez właściciela; `SYNVIO_LIMIT_CEILING_USD` tylko chroni przed literówką.
+- Kompozytor: nowa domyślna opcja limitu „Defaults” (serwer wybiera budżet rozmowy lub zadania).
+- Dzienny limit obejmuje rozmowy/zadania (`MeteredEngine`), Codex (proxy), obrazy (koszt po wygenerowaniu) i wideo (wycena przed startem).
+- Prywatność wymuszana przez bramę: Vercel `disallowPromptTraining`/`zeroDataRetention`, OpenRouter `data_collection: deny`/`zdr`. Ceny „varies_by_provider” (np. Kimi K3.1 Pro) liczone z danych dostawców (`/v1/models/{id}/endpoints`) albo górnym szacunkiem ×1,3.
+- Karty modeli: możliwości, kontekst, mocne strony z katalogu, ocena tylko z naszych testów (na razie „Not rated”), prywatność per trasa z wyjaśnieniem ryzyka.
+- Auto w rozmowie używa roli `chat` trybu; przy odmowie bram (brak środków) wraca do gpt-4o-mini bez kosztu. Zadania z narzędziami bez zmian (Codex) do czasu etapu 6.
+- Nie zrobiono jeszcze: potwierdzenia kroku > progu (UI istnieje, egzekucja przyjdzie z trybem agentowym), klasyfikatora, kontekstu/kompaktowania, podagentów.
+
 ## Routing modeli: Vercel AI Gateway + OpenRouter — 2026-12-01
 
 - Nowy `model_router.py`: oba katalogi łączone po kanonicznym id (aliasy właścicieli, np. qwen → alibaba; tylko dokładne dopasowania, ręczne aliasy w `MODEL_ALIASES`).

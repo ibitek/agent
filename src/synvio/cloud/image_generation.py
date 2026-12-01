@@ -87,9 +87,15 @@ async def generate(store, request_id, conversation_id, prompt, source_images, op
         raise HTTPException(503, "Connect the OpenAI project before generating images.")
     if not store.allow_paid_request():
         raise HTTPException(429, "Your daily request limit has been reached. No model was called.")
+    from . import spend
+    try:
+        spend.check(Decimal("0.05") * options.variants, store)  # rough floor; the exact cost is recorded after
+    except spend.DailyLimitReached as exc:
+        raise HTTPException(409, str(exc)) from None
     result = await request_images(key, prompt, source_images, options)
     cost = image_usage(result.get("usage"))
     if cost:
+        spend.record(Decimal(cost["estimated_cost_usd"]), store)
         store.put_json("chat-cost", request_id, {"id": request_id, "conversation_id": conversation_id, **cost})
         store.call("ZADD", store.key("chat-cost-history"), time.time(), request_id)
     pictures = []

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "reviewed_at": "2026-12-01",
+  "note": "Candidate order per mode and role. Prices were checked in the Vercel AI Gateway catalog on 2026-12-01; quality order is a starting judgment until evaluations replace it.",
+  "modes": {
+    "balanced": {
+      "strategy": "ordered",
+      "roles": {
+        "chat": ["anthropic/claude-haiku-5.5", "google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"],
+        "router": ["anthropic/claude-haiku-5.5", "google/gemini-2.5-flash-lite"],
+        "orchestrator": ["moonshotai/kimi-k3.1-pro", "anthropic/claude-sonnet-5.5"],
+        "planner": ["openai/gpt-6.2-sol", "moonshotai/kimi-k3.1-pro"],
+        "planner_high": ["anthropic/claude-fable-5.2", "openai/gpt-6.2-astra"],
+        "coder": ["moonshotai/kimi-k2.7-code", "anthropic/claude-sonnet-5.5"],
+        "long_runner": ["moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash"],
+        "context_keeper": ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"],
+        "researcher": ["google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"],
+        "vision": ["google/gemini-3.8-flash", "anthropic/claude-haiku-5.5"],
+        "vision_video": ["google/gemini-3.8-flash", "google/gemini-3.5-flash-lite"],
+        "reviewer": ["anthropic/claude-sonnet-5.5", "openai/gpt-6.2-sol"]
+      }
+    },
+    "cheap": {
+      "strategy": "cheapest",
+      "roles": {
+        "chat": ["google/gemini-2.5-flash-lite", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4-flash"],
+        "router": ["google/gemini-2.5-flash-lite", "anthropic/claude-haiku-5.5"],
+        "orchestrator": ["deepseek/deepseek-v4-flash", "google/gemini-3.1-flash-lite"],
+        "planner": ["deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-flash"],
+        "planner_high": ["deepseek/deepseek-v4-pro", "openai/gpt-6.2-sol"],
+        "coder": ["minimax/minimax-m2.7", "deepseek/deepseek-v4-flash", "moonshotai/kimi-k2.7-code"],
+        "long_runner": ["deepseek/deepseek-v4-flash", "google/gemini-2.5-flash-lite"],
+        "context_keeper": ["google/gemini-2.5-flash-lite", "anthropic/claude-haiku-5.5"],
+        "researcher": ["google/gemini-3.1-flash-lite", "google/gemini-2.5-flash-lite"],
+        "vision": ["google/gemini-3.1-flash-lite", "google/gemini-2.5-flash-lite"],
+        "vision_video": ["google/gemini-3.5-flash-lite"],
+        "reviewer": ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"]
+      }
+    },
+    "max": {
+      "strategy": "ordered",
+      "roles": {
+        "chat": ["anthropic/claude-opus-5.5", "anthropic/claude-sonnet-5.5"],
+        "router": ["anthropic/claude-haiku-5.5"],
+        "orchestrator": ["anthropic/claude-fable-5.2", "openai/gpt-6.2-astra"],
+        "planner": ["anthropic/claude-fable-5.2", "openai/gpt-6.2-astra"],
+        "planner_high": ["anthropic/claude-fable-5.2", "openai/gpt-6.2-astra"],
+        "coder": ["anthropic/claude-opus-5.5", "anthropic/claude-fable-5.2"],
+        "long_runner": ["anthropic/claude-fable-5.2", "moonshotai/kimi-k3.1-pro"],
+        "context_keeper": ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"],
+        "researcher": ["openai/gpt-6.2-sol", "google/gemini-3.8-flash"],
+        "vision": ["anthropic/claude-fable-5.2", "google/gemini-4-neon"],
+        "vision_video": ["google/gemini-4-neon", "google/gemini-3.8-flash"],
+        "reviewer": ["anthropic/claude-opus-5.5", "anthropic/claude-fable-5.2"]
+      }
+    }
+  }
+}

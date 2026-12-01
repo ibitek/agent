@@ -61,6 +61,16 @@ def model_catalog() -> list[dict]:
         "description": "OpenJarvis with GPT-4o mini for general requests. Codex with GPT-6.1 Sol for project edits when available.",
     }]
     try:
+        from .model_roles import MODES, resolve
+        from .routing_settings import current
+        settings = current()
+        chat = resolve("chat", settings)
+        if chat:
+            result[0].update(available=True, description=f"{MODES[settings['mode']]['label']} mode: {chat['name']} for conversation, "
+                             "Codex with GPT-6.1 Sol for project edits when available. Change it in Modes & limits.")
+    except Exception:
+        pass  # Routing is optional; Auto keeps its built-in behaviour.
+    try:
         from .store import Store
         access = Store().get_json('codex-access','project') or {}
     except Exception:
@@ -89,7 +99,7 @@ def model_catalog() -> list[dict]:
 
 def routed_catalog() -> list[dict]:
     """Models from Vercel AI Gateway and OpenRouter, each priced at its cheaper connected route."""
-    from . import gateway, model_router
+    from . import gateway, model_roles, model_router
     from .retail import service_amount
     model_router.sync()  # At most every few hours; failures keep the previous catalog.
     snapshot = {item['id'] for item in gateway.CATALOG['models']}
@@ -100,24 +110,30 @@ def routed_catalog() -> list[dict]:
         # Unconnected routes would flood the list; keep the pinned snapshot as connection hints.
         if not selected and model not in snapshot:
             continue
-        shown = selected or info['routes'][0]
+        allowed = [row for row in info['routes'] if row['allowed']]
+        if not allowed and model not in snapshot:
+            continue  # No provider can serve it under the privacy setting.
+        shown = selected or (allowed or info['routes'])[0]
         if selected:
             description = 'Via ' + selected['label']
             if info['saving_percent']:
                 description += f" · {info['saving_percent']}% cheaper than the other route"
-            elif len(info['routes']) > 1:
+            elif len(allowed) > 1:
                 description += ' · same price on both routes'
+        elif not allowed:
+            description = 'Blocked by your privacy setting: no provider for this model meets it.'
         else:
             description = 'Connect ' + ' or '.join(row['label'] for row in info['routes']) + ' to use this model.'
-        price = lambda row: {'input_per_million': service_amount(row['input_per_million']), 'cached_input_per_million': service_amount(row['cached_input_per_million']),
-                             'output_per_million': service_amount(row['output_per_million']), 'currency': 'USD'}
+        price = lambda row: None if not row['allowed'] else {
+            'input_per_million': service_amount(row['input_per_million']), 'cached_input_per_million': service_amount(row['cached_input_per_million']),
+            'output_per_million': service_amount(row['output_per_million']), 'currency': 'USD'}
         rows.append({'id': 'gateway:' + model, 'provider': info['owner'], 'engine': 'gateway', 'model': model, 'label': info['name'],
                      'available': bool(selected), 'unavailable_reason': None if selected else description,
                      'description': description, 'pricing': price(shown), 'pricing_verified_at': shown['prices_from'],
                      'route': selected['route'] if selected else None, 'saving_percent': info['saving_percent'],
                      'routes': [{'route': row['route'], 'label': row['label'], 'connected': row['connected'], 'selected': row is selected,
                                  'pricing': price(row), 'prices_from': row['prices_from']} for row in info['routes']],
-                     'capabilities': {'images': False, 'workspace': False}})
+                     'capabilities': {'images': False, 'workspace': False}, 'card': model_roles.card(model)})
     return rows
 
 
