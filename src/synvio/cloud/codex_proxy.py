@@ -15,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from .common import public_error
 from .metering import RATES, usd, usage_cost
 from .retail import service_amount
-from .store import Store
+from .store import OWNER, Store, current_workspace, use_workspace
 from .interruptions import WorkPaused
 
 router=APIRouter(prefix='/api/codex-proxy')
@@ -24,6 +24,8 @@ router=APIRouter(prefix='/api/codex-proxy')
 def provision(store,task):
     token=secrets.token_urlsafe(32)
     store.fields(task['id'],codex_proxy_digest=hashlib.sha256(token.encode()).hexdigest())
+    # The VM calls back without a session: remember which workspace this task belongs to.
+    store.put_json('task-workspace',task['id'],current_workspace() or OWNER,expiry=24*60*60)
     return token
 
 
@@ -101,7 +103,11 @@ def record(task,calls,spent,reserved):
 
 @router.post('/{value}/responses')
 async def response(value:str,request:Request):
+    if not re.fullmatch('[a-f0-9]{32}',value):
+        raise HTTPException(403,'Invalid task credential.')
     store=Store()
+    # Tasks provisioned before workspaces existed belong to the owner.
+    use_workspace(store.get_json('task-workspace',value) or OWNER)
     token=request.headers.get('authorization','').removeprefix('Bearer ')
     task=authorize(store,value,token)
     raw=await request.body()

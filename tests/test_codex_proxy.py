@@ -22,6 +22,8 @@ class Store:
             'codex_proxy_digest':hashlib.sha256(TOKEN.encode()).hexdigest()}
         self.lock=False; self.events=[]
     def get(self,value): return dict(self.task) if value==ID else None
+    def get_json(self,kind,value,default=None): return default  # no workspace record: the owner's task
+    def put_json(self,kind,value,data,expiry=None): pass
     def key(self,*parts): return ':'.join(parts)
     def call(self,operation,*args):
         if operation=='SET':

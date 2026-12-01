@@ -1,5 +1,6 @@
 """Owner-only Supabase Auth; tokens live only in secure server cookies."""
 import os
+import re
 
 import httpx
 from fastapi import HTTPException
@@ -10,7 +11,27 @@ def enabled():
 
 
 def configured():
-    return bool(os.environ.get("SUPABASE_URL", "").startswith("https://") and os.environ.get("SUPABASE_PUBLISHABLE_KEY") and owners())
+    return bool(os.environ.get("SUPABASE_URL", "").startswith("https://") and os.environ.get("SUPABASE_PUBLISHABLE_KEY") and owners() and owner_email())
+
+
+def owner_email():
+    """The account whose workspace holds the original data. Required once more than one person is invited."""
+    explicit = os.environ.get("SYNVIO_OWNER_EMAIL", "").strip().lower()
+    if explicit:
+        return explicit if explicit in owners() else None
+    people = owners()
+    return next(iter(people)) if len(people) == 1 else None
+
+
+def workspace_for(user):
+    """Each invited person gets a separate workspace; the owner keeps the original one."""
+    from .store import OWNER
+    if user.get("email", "").lower() == owner_email():
+        return OWNER
+    identifier = re.sub(r"[^a-z0-9]", "", str(user.get("id", "")).lower())[:32]
+    if len(identifier) < 8:
+        raise HTTPException(401, "Sign in to Kaelia.")
+    return "u" + identifier
 
 
 def owners():
@@ -36,10 +57,15 @@ def allowed(user):
     return bool(user and user.get("email_confirmed_at") and not user.get("is_anonymous") and user.get("email", "").lower() in owners())
 
 
-def valid(token):
+def user(token):
     if not configured() or not token or len(token) > 3800:
-        return False
-    return allowed(request("GET", "user", token=token))
+        return None
+    data = request("GET", "user", token=token)
+    return data if allowed(data) else None
+
+
+def valid(token):
+    return bool(user(token))
 
 
 def login(email, password):

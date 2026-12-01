@@ -39,7 +39,7 @@ from .runs.api import router as runs_router
 from .dev_environment import router as developer_environment_router
 from .public_site import router as public_site_router
 from .common import JOB_SECONDS, PROJECT, estimate, greeting, limits, local_reply, model_catalog, public_error, resolve_model, safe_path
-from .store import StorageUnavailable, Store, ready as storage_ready
+from .store import PUBLIC, StorageUnavailable, Store, WorkspaceRequired, ready as storage_ready, reset_workspace, use_workspace
 from .setup import prepare as prepare_sandbox, saved_snapshot
 
 # Vercel's application directory is read-only. SDK state is ephemeral and separate
@@ -108,14 +108,26 @@ async def session_guard(request, call_next):
     try:
         proxy_request = request.method == "POST" and re.fullmatch(r"/api/codex-proxy/[a-f0-9]{32}/responses", request.url.path)
         render_reference = request.method in {"GET", "HEAD"} and re.fullmatch(r"/api/video-input/[a-f0-9]{48}", request.url.path)
+        workspace = PUBLIC
         if not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config", "/api/waitlist", "/api/legal/versions"}:
-            auth.require(request)
-        response = await call_next(request)
+            workspace = auth.require(request)
+            auth.require_owner_for(request, workspace)
+        # Everything this request stores or reads is namespaced by its workspace (the proxy sets its task's own).
+        token = use_workspace(workspace)
+        try:
+            response = await call_next(request)
+        finally:
+            reset_workspace(token)
     except HTTPException as exc:
         response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@app.exception_handler(WorkspaceRequired)
+async def workspace_required(request, exc):
+    return JSONResponse({"detail": "Sign in to Kaelia."}, status_code=401)
 
 
 @app.exception_handler(StorageUnavailable)

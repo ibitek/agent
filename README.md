@@ -144,6 +144,16 @@ Formularz używa istniejącego, potwierdzonego konta Supabase z hasłem.
 Brak rejestracji w Core; samo konto Supabase bez wpisu na liście nie daje dostępu.
 Hasło jest przekazywane wyłącznie do Supabase Auth; token dostępu pozostaje
 w ciasteczku HttpOnly, Secure, SameSite=Strict, maksymalnie przez godzinę.
+
+### Osobne workspace’y
+
+Każda zaproszona osoba z `SYNVIO_ALLOWED_EMAILS` dostaje własny workspace:
+rozmowy, projekty, pliki, zadania, koszty i ustawienia routingu są zapisywane
+pod kluczami `synvio:v1:ws:<id>:…`. Właściciel zachowuje dotychczasowe klucze,
+więc istniejące dane nie wymagają migracji. Przy więcej niż jednym adresie
+ustaw `SYNVIO_OWNER_EMAIL`; bez tego logowanie jest wyłączone, żeby dane
+właściciela nie trafiły do cudzego workspace’u. Przygotowanie sandboxów,
+ewaluacje i prywatny dostęp przez GitHub App ma tylko właściciel.
 API sprawdza użytkownika w Supabase przy każdym żądaniu; brak konfiguracji
 lub awaria dostawcy blokuje dostęp. Po wygaśnięciu wymagane jest ponowne logowanie.
 Wylogowanie unieważnia bieżącą sesję odświeżania Supabase i usuwa ciasteczko;

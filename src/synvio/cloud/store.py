@@ -1,5 +1,6 @@
 """Durable task state via Upstash Redis REST, never local SQLite in a Function."""
 
+import contextvars
 import json
 import os
 import time
@@ -11,6 +12,37 @@ from .common import JOB_SECONDS
 
 PREFIX = "synvio:v1:"
 RETENTION = 30 * 24 * 60 * 60
+
+# Workspace isolation. Every request runs inside one workspace and every key it touches is
+# namespaced by it. The owner's workspace keeps the original, unprefixed keys, so existing data
+# needs no migration. Requests without a session run as PUBLIC and may only touch global kinds.
+OWNER = "owner"
+PUBLIC = "public"
+_workspace = contextvars.ContextVar("kaelia_workspace", default=None)
+# Platform data shared by all workspaces: rate limits, the waitlist, provider-wide spend guard,
+# model catalogs and ratings, prepared sandbox images, unguessable render links and task routing.
+GLOBAL_KINDS = frozenset({"quota", "waitlist", "video-input", "task-workspace", "model-scores", "spend-day",
+                          "model-catalog", "model-catalog-lock", "setup-lock", "developer-prepare-lock", "browser-prepare-lock"})
+GLOBAL_SETTINGS = frozenset({"sandbox", "browser-image", "developer-image"})
+
+
+class WorkspaceRequired(RuntimeError):
+    """A request without a workspace tried to read or write workspace data."""
+
+
+def use_workspace(value):
+    """Run the rest of this context (request, task, thread copy) inside the given workspace."""
+    if value not in (OWNER, PUBLIC) and not (isinstance(value, str) and value.startswith("u") and 9 <= len(value) <= 33 and value[1:].isalnum()):
+        raise ValueError("Invalid workspace.")
+    return _workspace.set(value)
+
+
+def reset_workspace(token):
+    _workspace.reset(token)
+
+
+def current_workspace():
+    return _workspace.get()
 
 
 class StorageUnavailable(RuntimeError):
@@ -42,7 +74,12 @@ class Store:
             raise StorageUnavailable("Unable to connect to storage.") from exc
 
     def key(self, kind, value=""):
-        return f"{PREFIX}{kind}:{value}"
+        workspace = _workspace.get()
+        if kind in GLOBAL_KINDS or (kind == "settings" and str(value) in GLOBAL_SETTINGS) or workspace in (None, OWNER):
+            return f"{PREFIX}{kind}:{value}"
+        if workspace == PUBLIC:
+            raise WorkspaceRequired("Sign in to Kaelia.")
+        return f"{PREFIX}ws:{workspace}:{kind}:{value}"
 
     def fields(self, task_id, **values):
         encoded = []

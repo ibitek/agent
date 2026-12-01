@@ -14,7 +14,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from .common import MAX_PROJECT_BYTES, MAX_PROJECT_FILES, MAX_FILE_BYTES, safe_path, validate_files
-from .store import Store
+from .store import OWNER, Store, current_workspace
 
 router=APIRouter(prefix='/api/github')
 API='https://api.github.com'
@@ -46,6 +46,8 @@ async def api(method,path,token=None,data=None):
 
 async def installation_token(repo_id=None,write=False):
     if not configured(): return None
+    # The GitHub App is installed on the owner's account: other workspaces may use public repositories only.
+    if current_workspace() not in (None,OWNER): raise HTTPException(403,'Private GitHub access is connected only for the owner. Public repositories still work.')
     installation=os.environ['SYNVIO_GITHUB_INSTALLATION_ID']
     if not installation.isdigit(): raise HTTPException(503,'GitHub App installation is not configured correctly.')
     data={'permissions':{'contents':'write' if write else 'read'}}

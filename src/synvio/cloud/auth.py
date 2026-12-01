@@ -55,21 +55,44 @@ def check_origin(request: Request) -> None:
         raise HTTPException(403, "Requests from another site are not allowed.")
 
 
-def require(request: Request) -> None:
+def require(request: Request) -> str:
+    """Check the session and return the workspace it belongs to."""
+    from .store import OWNER
     if not configured():
         raise HTTPException(503, "The owner must configure sign-in in Vercel.")
     if request.url.path.startswith("/api/editor/") and supabase_auth.enabled():
         authorization = request.headers.get("authorization", "")
         if authorization.startswith("Bearer "):
-            if not supabase_auth.valid(authorization[7:]):
+            person = supabase_auth.user(authorization[7:])
+            if not person:
                 raise HTTPException(401, "Sign in to Kaelia.")
             if request.headers.get("origin"):
                 check_origin(request)
-            return
-    if not valid(request.cookies.get(cookie_name())):
+            return supabase_auth.workspace_for(person)
+    token = request.cookies.get(cookie_name())
+    if supabase_auth.enabled():
+        person = supabase_auth.user(token)
+        if not person:
+            raise HTTPException(401, "Sign in to Kaelia.")
+        workspace = supabase_auth.workspace_for(person)
+    elif valid(token):
+        workspace = OWNER
+    else:
         raise HTTPException(401, "Sign in to Kaelia.")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         check_origin(request)
+    return workspace
+
+
+# Platform maintenance that changes what every workspace uses: only the owner may run it.
+OWNER_ONLY = (("POST", "/api/setup/"), ("POST", "/api/browser/prepare"), ("POST", "/api/browser/image/"),
+              ("POST", "/api/codex/environment/prepare"), ("POST", "/api/evals"))
+
+
+def require_owner_for(request: Request, workspace: str) -> None:
+    from .store import OWNER
+    if workspace != OWNER and any(request.method == method and request.url.path.startswith(path) for method, path in OWNER_ONLY):
+        raise HTTPException(403, "Only the workspace owner can do this.")
 
 
 def password_matches(value: str) -> bool:
