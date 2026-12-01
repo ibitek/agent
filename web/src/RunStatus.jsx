@@ -29,9 +29,9 @@ export default function RunStatus({taskId, updatedAt, status, onOpen, onCancelle
         ? <KaeliaMark size={30} mood={view.busy ? 'working' : 'done'}/>
         : <Icon size={16} aria-hidden="true"/>}</span>
       <div className="run-status-title"><strong role="status">{view.label}</strong><span>{view.summary}</span></div>
-      <span className="run-status-model">{run.model?.name}</span>
     </div>
     <dl className="run-status-cost">
+      {run.model?.name && <div><dt>Model</dt><dd>{run.model.name}</dd></div>}
       <div><dt>Limit</dt><dd>{view.limitAmount} <em>ceiling</em></dd></div>
       <div><dt>Cost</dt><dd>{view.measured}{view.unconfirmed && <> · {view.unconfirmed}</>}</dd></div>
       {view.workspace && <div><dt>Workspace</dt><dd>{view.workspace}</dd></div>}

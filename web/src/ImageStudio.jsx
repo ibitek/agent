@@ -1,3 +1,4 @@
+import Segmented from './Segmented.jsx'
 import { useRef, useState } from 'react'
 import { ArrowUpRight, Download, ImagePlus, Paperclip, Save, Sparkles, X } from './icons.jsx'
 import { getJSON } from './api.js'
@@ -217,21 +218,12 @@ export default function ImageStudio({ taskId, runtime, conversationId, locked, o
           placeholder="Describe the subject, composition, and style." onChange={event=>setGenerationPrompt(event.target.value)} />
       </label>}
       <div className="image-studio-render-controls">
-        <label>Format
-          <select value={size} disabled={working} onChange={event=>setSize(event.target.value)}>
-            <option value="1024x1024">Square</option><option value="1536x1024">Landscape</option><option value="1024x1536">Portrait</option>
-          </select>
-        </label>
-        <label>Quality
-          <select value={quality} disabled={working} onChange={event=>setQuality(event.target.value)}>
-            <option value="low">Low</option><option value="medium">Medium</option>
-          </select>
-        </label>
-        <label>Variants
-          <select value={variants} disabled={working} onChange={event=>setVariants(Number(event.target.value))}>
-            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-          </select>
-        </label>
+        <Segmented label="Format" value={size} disabled={working} onChange={setSize}
+          options={[{value: '1024x1024', label: 'Square'}, {value: '1536x1024', label: 'Landscape'}, {value: '1024x1536', label: 'Portrait'}]}/>
+        <Segmented label="Quality" value={quality} disabled={working} onChange={setQuality}
+          options={[{value: 'low', label: 'Low'}, {value: 'medium', label: 'Medium'}]}/>
+        <Segmented label="Variants" value={variants} disabled={working} onChange={setVariants}
+          options={[{value: 1, label: '1'}, {value: 2, label: '2'}, {value: 3, label: '3'}]}/>
         <button className="image-studio-button primary" type="submit"
           disabled={working || locked || !(image ? editBrief : generationPrompt.trim())}>
           <Sparkles size={15} />{generating ? 'Rendering…' : image ? 'Generate edits' : 'Generate images'}
