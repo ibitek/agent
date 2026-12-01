@@ -1,0 +1,70 @@
+"""Platform tools the chat model can call: Kaelia acts in her own workspace instead of describing steps.
+
+The server only validates the call and records it in the conversation; the browser runs it right
+after the reply arrives (Motion needs the in-browser player, the model choice lives in the composer).
+"""
+import re
+
+VIEWS = {"preview", "images", "video", "motion", "browser", "code", "live", "activity"}
+
+PROMPT = """You are inside the Kaelia workspace and can use its tools yourself. When the user asks for one of
+these things, call the tool instead of explaining how to do it or sending them elsewhere (never suggest Blender,
+After Effects or other apps for something a tool does). The tool runs in the user's workspace right after your reply.
+{"action":"tool","tool":"motion","args":{"prompt":"complete animation brief","use_kaelia_logo":false,"revise":false},"text":"one short line"}
+  Writes and plays a 2D/3D animation in Video > Motion (loops, logos, kinetic type, product shots, video export).
+  Put every detail the user gave (also from earlier messages) into prompt. use_kaelia_logo=true when they mean
+  Kaelia's own logo/mascot or "the logo" without attaching one. revise=true to change the animation already open.
+{"action":"tool","tool":"set_model","args":{"model":"model id from the list below"},"text":"one short line"}
+  Switches the model used for the next messages.
+{"action":"tool","tool":"import_repository","args":{"repository":"owner/name","branch":null,"private":false},"text":"one short line"}
+  Imports a GitHub repository as a new project and opens it. private=true for the user's private repositories.
+{"action":"tool","tool":"open","args":{"view":"preview|images|video|motion|browser|code|live|activity"},"text":"one short line"}
+  Opens a workspace view.
+{"action":"tool","tool":"browse","args":{"goal":"what to look at or do on the web"},"text":"one short line"}
+  Opens the Browser view with a goal.
+Use a tool only when the user asks for that action (or confirms your offer). For "do it" style follow-ups, act on
+the earlier request. The text says in the user's language what you are doing, as already happening."""
+
+
+def model_list():
+    try:
+        from .common import model_catalog
+        items = [item for item in model_catalog() if item.get("available", True)][:30]
+    except Exception:
+        return ""
+    return "Available models (id: label): " + "; ".join(f"{item['id']}: {item.get('label', item['id'])}" for item in items)
+
+
+def _text(value, limit):
+    return value.strip()[:limit] if isinstance(value, str) and value.strip() else None
+
+
+def validate(action):
+    """Return the normalised tool call, or None when it is not a valid call."""
+    name = action.get("tool")
+    args = action.get("args") if isinstance(action.get("args"), dict) else {}
+    if name == "motion":
+        prompt = _text(args.get("prompt"), 3500)
+        if not prompt or len(prompt) < 3:
+            return None
+        return {"name": name, "args": {"prompt": prompt, "use_kaelia_logo": args.get("use_kaelia_logo") is True,
+                                       "revise": args.get("revise") is True}}
+    if name == "set_model":
+        model = _text(args.get("model"), 120)
+        return {"name": name, "args": {"model": model}} if model else None
+    if name == "import_repository":
+        repository = _text(args.get("repository"), 200)
+        if not repository:
+            return None
+        repository = repository.removeprefix("https://github.com/").removesuffix(".git").strip("/")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+            return None
+        return {"name": name, "args": {"repository": repository, "branch": _text(args.get("branch"), 200),
+                                       "private": args.get("private") is True}}
+    if name == "open":
+        view = _text(args.get("view"), 20)
+        return {"name": name, "args": {"view": view.lower()}} if view and view.lower() in VIEWS else None
+    if name == "browse":
+        goal = _text(args.get("goal"), 600)
+        return {"name": name, "args": {"goal": goal}} if goal else None
+    return None

@@ -149,6 +149,7 @@ export default function ChatApp(){
       setConversationId(result.conversation_id)
       window.history.replaceState(null,'','?conversation='+result.conversation_id)
       setMessages(previous=>[...previous,result.message])
+      if(result.message.tool)runTool(result.message.tool)
       if(result.message.project_images?.length){
         setSelected(result.message.task_id)
         setDetails(true)
@@ -183,6 +184,32 @@ export default function ChatApp(){
       setPendingRequest(null)
       setLoading(false)
     }
+  }
+  // Kaelia's platform tools: the server validated the call, the workspace carries it out here.
+  async function runTool(tool){
+    const args=tool.args||{}
+    try{
+      if(tool.name==='motion'){
+        if(!openVideoStudio('motion'))return
+        setMotionTransfer({id:uuid(),text:args.prompt,logo:Boolean(args.use_kaelia_logo),revise:Boolean(args.revise),fromChat:true})
+      }else if(tool.name==='set_model'){
+        const wanted=String(args.model||'').toLowerCase(),usable=models.filter(item=>item.available!==false)
+        const found=usable.find(item=>item.id.toLowerCase()===wanted)||usable.find(item=>(item.label||'').toLowerCase()===wanted)||
+          usable.find(item=>item.id.toLowerCase().includes(wanted)||(item.label||'').toLowerCase().includes(wanted))
+        if(found)setModelId(found.id);else setError(`The model “${args.model}” is not available.`)
+      }else if(tool.name==='import_repository'){
+        const data=await getJSON('/api/github/import',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({request_id:uuid(),repository:args.repository,branch:args.branch||null,use_connection:Boolean(args.private)})})
+        await refresh()
+        await open(data.conversation_id)
+      }else if(tool.name==='open'){
+        if(args.view==='video'||args.view==='motion')openVideoStudio(args.view==='motion'?'motion':undefined)
+        else if(args.view==='images')openStudio()
+        else{setDetails(true);changeWorkspaceTab(args.view)}
+      }else if(tool.name==='browse'){
+        setBrowserRequest({id:uuid(),goal:args.goal});setDetails(true);setTab('browser')
+      }
+    }catch(cause){setError(cause.message)}
   }
   async function prepare(){setPreparing(true);setError('');try{await getJSON('/api/setup/sandbox',{method:'POST'});setHealth(await getJSON('/api/health'))}catch(cause){setError(cause.message)}finally{setPreparing(false)}}
   async function pauseWork(id){

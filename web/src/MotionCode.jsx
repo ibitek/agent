@@ -67,16 +67,17 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
     if (restored.length) load(restored.at(-1))
   }, [conversationId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function draft({ text, base, fixError }) {
+  async function draft({ text, base, fixError, image, fromChat = false }) {
+    const picture = image !== undefined ? image : reference
     setStatus(fixError ? 'fixing' : 'drafting'); setError('')
     try {
       const request_id = uuid()
       const reply = await getJSON('/api/motion/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        request_id, prompt: text, ratio: base?.ratio || ratio, has_image: Boolean(reference), images: reference ? [reference] : [],
+        request_id, prompt: text, ratio: base?.ratio || ratio, has_image: Boolean(picture), images: picture ? [picture] : [], from_chat: fromChat,
         previous_code: base?.code || null, original_prompt: base?.prompt || null, error: fixError || null,
         conversation_id: ownConversation.current || conversationId || null }) })
       // A version remembers the request it started from, so later revisions keep that intent.
-      const item = { ...reply, id: request_id + '-reply', prompt: base?.prompt || text, change: base ? text : null, image: reference,
+      const item = { ...reply, id: request_id + '-reply', prompt: base?.prompt || text, change: base ? text : null, image: picture,
         parent: base?.id || null, fixed: Boolean(fixError) }
       delete item.messages
       setVersions(previous => { const next = [...previous, item].slice(-12); setCurrent(next.length - 1); return next })
@@ -134,7 +135,11 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
     setPrompt(transfer.text)
     if (transfer.frame) setReference(transfer.frame)
     onTransfer?.(transfer)
-    if (status !== 'drafting' && status !== 'fixing') draft({ text: transfer.text, base: version && transfer.revise ? version : null })
+    if (status === 'drafting' || status === 'fixing') return
+    const start = image => draft({ text: transfer.text, base: version && transfer.revise ? version : null, image, fromChat: Boolean(transfer.fromChat) })
+    // Kaelia's motion tool can ask for her own logo as the reference.
+    if (transfer.logo) kaeliaLogoReference().then(url => { setReference(url); start(url) }).catch(() => start(transfer.frame))
+    else start(transfer.frame)
   }, [transfer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function attach(event) {

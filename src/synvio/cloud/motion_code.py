@@ -58,6 +58,8 @@ class Draft(BaseModel):
     error: str | None = Field(default=None, max_length=2000)
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     conversation_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    # Started by Kaelia's motion tool from a chat reply: the user's message is already in the chat.
+    from_chat: bool = False
 
 
 def motion_model():
@@ -118,11 +120,12 @@ def remember(store, body, reply):
     assistant = {"id": body.request_id + "-reply", "role": "assistant", "kind": "motion",
                  "content": f"{verb}: **{reply['title']}**. {reply['summary']}".strip(), "motion": motion,
                  "cost_record": store.get_json("chat-cost", body.request_id), "inspection": [], "local_response": False, "created_at": now}
-    conversation["messages"] += [user, assistant]
+    added = [assistant] if body.from_chat else [user, assistant]
+    conversation["messages"] += added
     conversation["updated_at"] = now
     store.put_json("conversation", value, conversation)
     store.call("ZADD", store.key("conversations"), now, value)
-    return value, [user, assistant]
+    return value, added
 
 
 def parse(content):

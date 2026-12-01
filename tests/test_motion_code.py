@@ -107,3 +107,9 @@ def test_drafts_are_saved_in_the_chat_conversation(client, drafted):
     saved = client.get("/api/conversations/" + "c" * 32).json()
     assert [item["kind"] for item in saved["messages"]] == ["motion"] * 4
     assert any(item["id"] == "c" * 32 for item in client.get("/api/conversations").json()["items"])
+
+
+def test_drafts_started_by_the_chat_tool_add_only_kaelias_reply(client, drafted):
+    login(client)
+    reply = client.post("/api/motion/draft", json=body(request_id="2" * 32, from_chat=True)).json()
+    assert [item["role"] for item in reply["messages"]] == ["assistant"]
