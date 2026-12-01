@@ -15,10 +15,14 @@ from dataclasses import dataclass, field
 from ..followups import prompt_for
 from ..loop_guard import STRATEGY, LoopGuard
 from ..persona import PERSONA
-from .tools import MAX_CALLS_PER_TURN, SANDBOX_TOOLS, TOOLS, ReadCache, as_action, file_map, run_tool
+from . import memory
+from .context import Archive, repo_map, summarise
+from .tools import MAX_CALLS_PER_TURN, MEMORY_TOOLS, SANDBOX_TOOLS, TOOLS, ReadCache, as_action, run_tool
 
 MAX_FORCED_CHECKS = 2
 READ_ONLY = {"search", "list_files", "read_file"}
+COMPACT_AFTER, KEEP_TURNS = 14, 6  # summarise when 14 turns accumulate, keep the last 6 verbatim
+MAX_SUMMARY = 7000
 
 RUNTIME_RULES = {
     "web": "Build a static website with plain HTML, CSS and JavaScript. Root index.html. No packages, build steps, external scripts or remote assets.",
@@ -54,19 +58,47 @@ class AgentMessage:
     images: list | None = field(default=None)
 
 
-def compact(messages, notes, keep_turns=8):
-    """System + request + notes of earlier work + the last few complete turns."""
+SUMMARY_PREFIX = "Summary of earlier work (files are current; use recall for details, re-read only what you need):\n"
+
+
+def compact(messages, notes, summarise_turns=None):
+    """System + request + one running summary + the last KEEP_TURNS complete turns.
+
+    Runs only when COMPACT_AFTER turns have accumulated, so the summariser is
+    called every few turns, not on every step.
+    """
     head, rest = messages[:2], messages[2:]
+    previous = ""
+    if rest and rest[0].role == "user" and rest[0].content.startswith(SUMMARY_PREFIX):
+        previous, rest = rest[0].content[len(SUMMARY_PREFIX):], rest[1:]
     starts = [index for index, message in enumerate(rest) if message.role == "assistant"]
-    if len(starts) <= keep_turns:
+    if len(starts) < COMPACT_AFTER:
         return messages
-    tail = rest[starts[-keep_turns]:]
-    summary = AgentMessage("user", "Notes on earlier steps (the files themselves are current; re-read only what you need):\n" + "\n".join(notes[-60:]))
-    return [*head, summary, *tail]
+    dropped, tail = rest[:starts[-KEEP_TURNS]], rest[starts[-KEEP_TURNS]:]
+    fresh = (summarise_turns(dropped) if summarise_turns else None) or "\n".join(notes[-60:])
+    text = (previous + "\n" + fresh).strip()[-MAX_SUMMARY:]
+    return [*head, AgentMessage("user", SUMMARY_PREFIX + text), *tail]
 
 
 def state_digest(files):
     return hashlib.sha256(json.dumps(files, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def context_keeper(engine, model):
+    """The mode's cheap Context keeper model, billed under this run's budget; None means deterministic notes."""
+    try:
+        from ..model_roles import resolve
+        from ..routing_settings import current
+        chosen = resolve("context_keeper", current())
+    except Exception:
+        return None
+    if not chosen or chosen["model"] == model or not hasattr(engine, "allow_model"):
+        return chosen["model"] if chosen and chosen["model"] == model else None
+    try:
+        engine.allow_model(chosen["model"])
+    except ValueError:
+        return None
+    return chosen["model"]
 
 
 def model_sees_images(model):
@@ -92,11 +124,15 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
     max_steps = int(policy.get("steps_per_attempt", 40))
     max_calls = int(policy.get("tool_calls_per_task", 32)) * 2  # reads are cheap now; edits stay bounded by the guard
     box = sandbox if sandbox is not None else (vm.AgentSandbox(store, task) if vm.available(store) else None)
-    tools = TOOLS + SANDBOX_TOOLS if box else TOOLS
+    tools = TOOLS + MEMORY_TOOLS + (SANDBOX_TOOLS if box else [])
+    memory_key = memory.key_for(task)
+    keeper = context_keeper(engine, model)
+    archive = Archive()
     vision = model_sees_images(model)
-    system = PERSONA + "\n" + SYSTEM.format(steps=max_steps, sandbox=WITH_SANDBOX if box else WITHOUT_SANDBOX) + "\n\nRuntime: " + RUNTIME_RULES[runtime]
+    system = (PERSONA + "\n" + SYSTEM.format(steps=max_steps, sandbox=WITH_SANDBOX if box else WITHOUT_SANDBOX) + "\n\nRuntime: " + RUNTIME_RULES[runtime]
+              + memory.prompt_block(memory.load(store, memory_key)["text"]))
     request = prompt_for(task)
-    messages = [AgentMessage("system", system), AgentMessage("user", request + "\n\nProject files:\n" + (file_map(files) or "(empty project)"),
+    messages = [AgentMessage("system", system), AgentMessage("user", request + "\n\nProject files:\n" + (repo_map(files) or "(empty project)"),
                                                              images=(task.get("images") or None) if vision else None)]
     guard, cache = LoopGuard(), ReadCache()
     changed, notes, commands = [], [], []
@@ -134,7 +170,7 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
         for step in range(max_steps):
             check_stop()
             event({"event": "model_thinking", "step": step + 1})
-            messages = compact(messages, notes)
+            messages = compact(messages, notes, (lambda dropped: summarise(engine, keeper, dropped)) if keeper else None)
             result = engine.generate(messages, model=model, max_tokens=8000, temperature=0.2, tools=tools, tool_choice="auto")
             calls = (result.get("tool_calls") or [])[:MAX_CALLS_PER_TURN]
             text = result.get("content") or ""
@@ -187,6 +223,13 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
                         commands.append({"command": command, "exit_code": outcome["exit_code"]})
                         output = json.dumps(outcome, ensure_ascii=False)
                         notes.append(f"step {step + 1}: ran `{command[:80]}` → exit {outcome['exit_code']}")
+                    elif name == "recall":
+                        output = json.dumps(archive.recall(args.get("query")), ensure_ascii=False)
+                    elif name == "save_memory":
+                        memory.append(store, memory_key, args.get("note", ""))
+                        event({"event": "memory_updated", "note": str(args.get("note", ""))[:300]})
+                        output = "Saved to project memory."
+                        notes.append(f"step {step + 1}: saved memory note")
                     elif name == "check_project":
                         if not box:
                             raise ValueError("No sandbox is available in this run.")
@@ -212,6 +255,7 @@ def run(store, task, baseline, engine, *, policy, check_stop=lambda: None, model
                     if guard.failure("tool_error", f"{name}:{exc}") >= 3:
                         output += "\n" + STRATEGY
                     event({"event": "edit_rejected", "reason": str(exc)[:300]})
+                archive.add(step + 1, name, args, output)
                 messages.append(AgentMessage("tool", output, tool_call_id=call.get("id")))
             messages += extra
             if finished or guard.stopped or tool_calls >= max_calls:

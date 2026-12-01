@@ -36,13 +36,13 @@ Jeden rdzeń agenta, niezależny od dostawcy: każdy model z Vercel AI Gateway /
 - Zdarzenia w formacie Live (`command_started` / `command_result` / `browser_screenshot`). Bez przygotowanego obrazu agent działa jak w etapie A i mówi, że nic nie zostało zbudowane ani przetestowane.
 - Nie zrobiono: klikanie interakcji (Playwright tylko renderuje), synchronizacja plików wygenerowanych w maszynie z powrotem (np. lockfile po `npm install`).
 
-## Etap C — kontekst i pamięć
+## Etap C — kontekst i pamięć (zrobione w większości)
 
-- Model wątku (sekcja 8 projektu routingu): elementy z rozmiarem, przypinanie/wykluczanie, panel kontekstu w UI.
-- Mapa repozytorium (tree-sitter): symbole i sygnatury zamiast listy plików dla dużych repozytoriów.
-- Kompaktowanie przez `context_keeper` (tani model) ze stałym schematem i narzędziem `recall`.
-- Pamięć projektu (cele, stos, konwencje) edytowalna przez właściciela.
-- Cache promptów: stały prefiks; znacznik cache dla modeli z jawnym cache.
+- **Mapa repozytorium** (`agent/context.py`): od 12 plików mapa w pierwszej wiadomości zawiera symbole (funkcje, klasy, eksporty, komponenty, selektory CSS, id w HTML), rozmiar i liczbę linii; limit 7000 znaków. Wyciąganie symboli wyrażeniami regularnymi zamiast tree-sitter: bez nowej zależności, wystarczające dla JS/TS/Python/CSS/HTML.
+- **Archiwum kroków i `recall(query)`**: pełne wyniki narzędzi z całego zadania, przeszukiwane na żądanie; to, co zostało streszczone, nie musi wracać do każdego zapytania.
+- **Kompaktowanie przez Context keeper**: gdy zbierze się 14 tur, starsze są streszczane przez tani model z roli `context_keeper` (stały JSON: cel, zrobione, decyzje, pliki, otwarte, fakty dosłownie), ostatnie 6 tur zostaje bez zmian, streszczenie jest narastające (do 7000 znaków). Model pomocniczy jest rozliczany w tym samym budżecie zadania po własnym cenniku (`MeteredEngine.allow_model`). Gdy go brak lub zawiedzie — deterministyczne notatki.
+- **Pamięć projektu** (`agent/memory.py`): do 6000 znaków na projekt (lub wątek), w prompcie systemowym każdego przebiegu; agent dopisuje trwałe fakty narzędziem `save_memory` (bez duplikatów, najstarsze notatki agenta wypadają pierwsze); edytor w Modes & limits → Project memory; API `GET/PUT /api/projects/{id}/memory`.
+- Nie zrobiono: panel kontekstu z przypinaniem elementów (wymaga modelu wątku w UI), jawne znaczniki cache promptów dla Claude (prefiks jest stabilny, więc działa cache niejawny tam, gdzie dostawca go ma).
 
 ## Etap D — podagenci
 

@@ -4,6 +4,7 @@ import { Check, Crown, Gauge, Leaf, LoaderCircle, Scales, ShieldCheck, Warning }
 import { getJSON } from './api.js'
 import { PRIVACY_POLICIES } from './privacy.js'
 import { PrivacyBadge, PrivacyWhy } from './ModelDetails.jsx'
+import ProjectMemory from './ProjectMemory.jsx'
 
 const MODE_ICONS = { balanced: Scales, cheap: Leaf, max: Crown }
 const money = value => value == null ? 'No limit' : `$${Number(value).toFixed(Number(value) < 1 ? 2 : Number(value) % 1 ? 2 : 0)}`
@@ -105,6 +106,9 @@ export default function RoutingSettings({ onSaved }) {
             <strong>{option.label}{option.badge && <em>{option.badge}</em>}</strong><small>{option.hint}</small>
           </button> })}
     </div>
+
+    <h4>Project memory <small>Stack, conventions and decisions Kaelia Agent should always remember</small></h4>
+    <ProjectMemory/>
 
     <h4>Budgets <small>The most a single request may spend</small></h4>
     <div className="money-list">

@@ -41,7 +41,13 @@ SANDBOX_TOOLS = [
     _fn("check_project", "Build (apps) and render the project in Chromium at desktop and mobile sizes: console errors, failed requests, horizontal "
         "overflow, empty pages, plus screenshots when you can see images. Run it after changes and before finish."),
 ]
-NAMES = {tool["function"]["name"] for tool in TOOLS + SANDBOX_TOOLS}
+MEMORY_TOOLS = [
+    _fn("recall", "Bring back details from earlier steps that were summarised away (a file excerpt you read, a command's output, an error). "
+        "Prefer this over re-reading when you only need what you saw before.", {"query": {"type": "string"}}, ["query"]),
+    _fn("save_memory", "Save one durable fact about this project for future runs: stack, conventions, decisions, the owner's preferences. "
+        "Not for progress notes or temporary details.", {"note": {"type": "string"}}, ["note"]),
+]
+NAMES = {tool["function"]["name"] for tool in TOOLS + SANDBOX_TOOLS + MEMORY_TOOLS}
 
 
 def digest(text):
@@ -114,7 +120,7 @@ def as_action(name, args):
 
 def run_tool(name, args, files, *, request, application, source_only, cache, step):
     """Returns (files, changed paths, output text, live events)."""
-    if name not in NAMES or name in {"finish", "run_command", "check_project"}:
+    if name not in NAMES or name in {"finish", "run_command", "check_project", "recall", "save_memory"}:
         raise ValueError(f"Unknown tool {name}.")
     if name == "search":
         result = search(files, str(args.get("pattern", "")), str(args.get("path_prefix") or ""))

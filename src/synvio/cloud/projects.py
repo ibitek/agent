@@ -2,7 +2,7 @@
 import re
 import time
 import uuid
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from .store import Store
 router=APIRouter(prefix='/api/projects')
 
@@ -43,3 +43,22 @@ def open_project(value:str):
         store.call('ZADD',store.key('conversations'),now,value)
         return {'conversation_id':value}
     finally:store.release(new_id)
+
+
+@router.get('/{value}/memory')
+def read_memory(value:str):
+    from .agent import memory
+    if not memory.valid_key(value):raise HTTPException(404,'Project not found.')
+    return memory.load(Store(),value)
+
+
+@router.put('/{value}/memory')
+def write_memory(value:str,request:Request,body:dict):
+    from . import auth
+    from .agent import memory
+    auth.check_origin(request)
+    if not memory.valid_key(value):raise HTTPException(404,'Project not found.')
+    text=body.get('text')
+    if not isinstance(text,str):raise HTTPException(422,'Send the memory as text.')
+    try:return memory.save(Store(),value,text,by='owner')
+    except ValueError as exc:raise HTTPException(422,str(exc)) from None

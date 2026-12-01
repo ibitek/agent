@@ -123,6 +123,7 @@ class MeteredEngine:
         self.reserved_unknown = Decimal(0)
         self.calls = []
         self.persist = persist
+        self.extra_models = set()
         self.blocked = False
         self.observed = None
         # Configure this SDK instance only; do not modify OpenJarvis files.
@@ -137,6 +138,12 @@ class MeteredEngine:
     def __getattr__(self, name):
         return getattr(self.engine, name)
 
+    def allow_model(self, model):
+        """A helper model (e.g. the context keeper) billed under the same budget at its own rates."""
+        if model not in RATES:
+            raise ValueError("No approved rate card exists for this model.")
+        self.extra_models.add(model)
+
     def summary(self):
         return {"currency": "USD", "scope": "model_and_tools" if getattr(self.engine, "web_search", False) else "model_only", "rate_version": RATE_VERSION,
                 "blocked": self.blocked,
@@ -148,7 +155,7 @@ class MeteredEngine:
                 "invoice_verified": False, "calls": self.calls}
 
     def generate(self, messages, *, model, max_tokens=1024, **kwargs):
-        if self.blocked or model != self.model or kwargs.keys() - {"temperature", "response_format", "native_items", "tools", "tool_choice"}:
+        if self.blocked or (model != self.model and model not in self.extra_models) or kwargs.keys() - {"temperature", "response_format", "native_items", "tools", "tool_choice"}:
             raise BudgetExceeded("Call blocked: the model, options or previous cost require review.")
         if "response_format" in kwargs and kwargs["response_format"] != {"type": "json_object"}:
             raise BudgetExceeded("Only the fixed JSON response format is supported by this budget guard.")
