@@ -16,13 +16,13 @@ from .metering import BudgetExceeded, MeteredEngine
 from .store import Store
 
 router = APIRouter(prefix="/api/motion")
-MAX_CODE = 24_000
+MAX_CODE = 40_000
 RATIOS = {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (1080, 1080), "4:5": (1080, 1350)}
 
 CONTRACT = """You write one self-contained JavaScript ES module that renders an animation for Kaelia's motion player.
 
 Contract (follow exactly):
-- export const duration = <seconds, 2-20>;
+- export const duration = <seconds, 2-60: as long as the story needs, do not default to 5>;
 - export const loop = <true|false>;  // true when the motion should loop seamlessly
 - export function setup({ canvas, width, height, THREE, image, svg }) { ...; return state; }
 - export function render(state, t, { width, height }) { ... }   // draw the frame at time t (seconds)
@@ -34,7 +34,8 @@ Rules:
   For 2D use canvas.getContext('2d'). Pick whichever fits the request; real 3D rotation needs THREE.
   THREE also carries these addons: THREE.SVGLoader, THREE.RoomEnvironment (scene.environment = new THREE.PMREMGenerator(renderer)
   .fromScene(new THREE.RoomEnvironment(), 0.04).texture for soft studio reflections), THREE.RoundedBoxGeometry and
-  THREE.BufferGeometryUtils. Use MeshPhysicalMaterial with clearcoat for glossy objects and renderer.toneMapping = THREE.ACESFilmicToneMapping.
+  THREE.BufferGeometryUtils, post-processing (THREE.EffectComposer, RenderPass, UnrealBloomPass, ShaderPass, OutputPass: use
+  composer.render() inside render for bloom/glow), THREE.Reflector and THREE.SimplexNoise. Use MeshPhysicalMaterial with clearcoat for glossy objects and renderer.toneMapping = THREE.ACESFilmicToneMapping.
 - No network, no imports, no DOM outside the canvas, no external fonts or images. `image` is the optional user reference
   (an HTMLImageElement or null); use it when given (e.g. as a texture or drawn bitmap).
 - Build shapes from geometry and paths yourself (e.g. THREE.Shape + ExtrudeGeometry for a 3D logo, lights and a camera).
@@ -53,7 +54,15 @@ Rules:
 - Make curves look smooth and rounded, never faceted: curveSegments >= 48, bevelEnabled with bevelSegments >= 8,
   TubeGeometry/CapsuleGeometry with enough radial segments, round line caps and joins in 2D.
 - Ease motion smoothly; for loops make the last frame match the first. Keep text legible and inside safe margins.
-- Keep the module under 18,000 characters, readable, with short comments.
+- Aim for the polish of a professional motion-design piece, not a demo: a clear structure with several beats (intro, build,
+  hero moment, resolve) laid out over the whole duration; layered depth (background, midground, hero, foreground details,
+  particles or atmosphere); considered colour (one palette, 1 accent) and typography; cinematic camera moves (slow dolly,
+  parallax, orbit) instead of a static frame; secondary motion (overshoot, follow-through, stagger, drifting light).
+  Write helper easings (easeInOutCubic, easeOutBack, easeOutExpo), a seeded PRNG and smoothstep, and drive everything from t.
+  In 2D use gradients, shadowBlur glow, globalCompositeOperation 'lighter', clipping and many layered shapes; in 3D use
+  lighting rigs, environment reflections, bloom, fog and depth. Never leave the screen empty or static.
+- Write title and summary in the language of the user's request.
+- Keep the module under 30,000 characters, readable, with short comments.
 
 Reply with JSON only: {"title": "<short title>", "summary": "<one sentence on what it shows>", "code": "<the module>"}"""
 
@@ -152,7 +161,7 @@ def motion_model():
     return resolved
 
 
-def messages_for(body, can_see=False):
+def messages_for(body, can_see=False, direction=None):
     """The original request (with the reference image when the model can see it), then the revision or repair."""
     from openjarvis.core.types import Message, Role
     width, height = RATIOS[body.ratio]
@@ -169,6 +178,8 @@ def messages_for(body, can_see=False):
     ask = f"Canvas: {width}x{height} ({body.ratio}). Reference image provided: {note}.\nRequest: {first}"
     if body.svg:
         ask += "\nThe reference is also an exact SVG vector, passed to setup() as `svg`; build the logo from it:\n```svg\n" + body.svg + "\n```\nA tested module that extrudes an SVG logo; adapt it to the request and keep its SVG parsing:\n```js\n" + SVG_EXAMPLE + "```"
+    if direction:
+        ask += "\n\nArt direction to follow closely (timing, camera, palette, techniques):\n" + direction
     items =[Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
     if body.previous_code:
         items.append(Message(role=Role.ASSISTANT, content=json.dumps({"title": "Current version", "summary": "", "code": body.previous_code})))
@@ -202,7 +213,7 @@ def remember(store, body, reply):
     motion["svg"] = body.svg
     motion["prompt"] = body.original_prompt or body.prompt if body.previous_code else body.prompt
     assistant = {"id": body.request_id + "-reply", "role": "assistant", "kind": "motion",
-                 "content": f"{verb}: **{reply['title']}**. {reply['summary']}".strip(), "motion": motion,
+                 "content": (f"{verb}: **{reply['title']}**. {reply['summary']}" + (f"\n\n{reply['direction']}" if reply.get("direction") else "")).strip(), "motion": motion,
                  "cost_record": store.get_json("chat-cost", body.request_id), "inspection": [], "local_response": False, "created_at": now}
     added = [assistant] if body.from_chat else [user, assistant]
     conversation["messages"] += added
@@ -210,6 +221,29 @@ def remember(store, body, reply):
     store.put_json("conversation", value, conversation)
     store.call("ZADD", store.key("conversations"), now, value)
     return value, added
+
+
+PLAN = """You are a senior motion designer planning an animation before it is coded. Write the art direction in the language of
+the user's request, as short Markdown: **Concept**, **Look** (palette with hex colours, materials, lighting, typography),
+**Camera**, **Timeline** (beats with seconds across the whole duration, 8-30 s unless the user asks otherwise; never default to 5 s),
+**Techniques** (what to render with: 2D canvas layers, three.js with bloom, particles, easing). Be concrete and ambitious, under
+1,500 characters, never mention code errors. Reply with JSON only: {"direction": "<markdown>"}"""
+
+
+def plan_messages(body, can_see):
+    from openjarvis.core.types import Message, Role
+    ask = f"Request: {body.prompt}\nFormat: {body.ratio}."
+    if body.original_prompt and body.previous_code:
+        ask = f"Original request: {body.original_prompt}\nChange to apply to the existing animation: {body.prompt}\nFormat: {body.ratio}."
+    if body.svg:
+        ask += " A logo vector is supplied and must be built exactly."
+    return [Message(role=Role.SYSTEM, content=PLAN), Message(role=Role.USER, content=ask, images=body.images if can_see else None)]
+
+
+def parse_direction(content):
+    data = json.loads(content)
+    text = data.get("direction") if isinstance(data, dict) else None
+    return text.strip()[:2500] if isinstance(text, str) and len(text.strip()) > 20 else None
 
 
 def parse(content):
@@ -250,10 +284,18 @@ async def draft(body: Draft):
     def run():
         with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
             meter = MeteredEngine(engine, model, budget, persist)
-            result = meter.generate(messages_for(body, can_see), model=model, max_tokens=9000, temperature=0.3, response_format={"type": "json_object"})
-            return result, meter.summary()
+            direction = None
+            if not body.error:
+                # First a short art direction, then the code that follows it.
+                try:
+                    plan = meter.generate(plan_messages(body, can_see), model=model, max_tokens=2500, temperature=0.6, response_format={"type": "json_object"})
+                    direction = parse_direction(plan.get("content"))
+                except (ValueError, TypeError, KeyError):
+                    direction = None
+            result = meter.generate(messages_for(body, can_see, direction), model=model, max_tokens=16000, temperature=0.3, response_format={"type": "json_object"})
+            return (result, direction), meter.summary()
     try:
-        result, cost = await asyncio.to_thread(run)
+        (result, direction), cost = await asyncio.to_thread(run)
     except BudgetExceeded as exc:
         raise HTTPException(409, str(exc)) from None
     except Exception as exc:
@@ -261,7 +303,7 @@ async def draft(body: Draft):
             raise HTTPException(402, str(exc)) from None
         raise
     reply = {**parse(result.get("content")), "model": chosen["name"], "route": chosen["route_label"], "ratio": body.ratio,
-             "cost_usd": cost.get("service_estimated_cost_usd"), "saw_reference": can_see}
+             "cost_usd": cost.get("service_estimated_cost_usd"), "saw_reference": can_see, "direction": direction}
     # The chat conversation is the durable history; a short lock keeps a parallel chat reply from overwriting it.
     lock = store.key("conversation-lock", body.conversation_id or body.request_id)
     for _ in range(20):

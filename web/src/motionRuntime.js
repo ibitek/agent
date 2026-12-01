@@ -66,7 +66,7 @@ async function load({ code, width, height, image, svg, three }) {
     let picture = null
     if (image) { picture = new Image(); picture.src = image; await picture.decode() }
     state = await mod.setup({ canvas, width, height, THREE, image: picture, svg: svg || null })
-    duration = Math.min(20, Math.max(1, Number(mod.duration) || 5)); loop = Boolean(mod.loop); offset = 0
+    duration = Math.min(90, Math.max(1, Number(mod.duration) || 5)); loop = Boolean(mod.loop); offset = 0
     if (draw(0)) post({ type: 'ready', duration, loop })
   } catch (error) { post({ type: 'error', message: describe(error, 'setup') }) }
 }

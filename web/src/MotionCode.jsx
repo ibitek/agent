@@ -185,8 +185,6 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
         <label>Format<select value={ratio} disabled={busy} onChange={event => setRatio(event.target.value)}>{Object.keys(MOTION_RATIOS).map(item => <option key={item}>{item}</option>)}</select></label>
         <label className="motion-ref">{reference ? <><img src={reference} alt="Reference"/><button type="button" aria-label="Remove reference" onClick={() => { setReference(null); setVector(null) }}><X size={12}/></button></> : <><ImagePlus size={15}/>Reference image</>}
           {!reference && <input type="file" accept={[...imageTypes, 'image/svg+xml'].join(',')} hidden onChange={attach}/>}</label>
-        {!reference && <button type="button" className="motion-logo" disabled={busy} title="Use the Kaelia logo as the reference"
-          onClick={() => kaeliaLogoReference().then(logo => { setReference(logo.url); setVector(logo.svg) }).catch(() => setError('The Kaelia logo could not be loaded.'))}><KaeliaMark size={18}/>Kaelia logo</button>}
       </div>
       <div className="motion-actions">
         <button type="button" className="motion-primary" disabled={busy || prompt.trim().length < 3} onClick={() => draft({ text: prompt.trim() })}>

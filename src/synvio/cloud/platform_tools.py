@@ -26,6 +26,7 @@ After Effects or other apps for something a tool does). The tool runs in the use
   Opens a workspace view.
 {"action":"tool","tool":"browse","args":{"goal":"what to look at or do on the web"},"text":"one short line"}
   Opens the Browser view with a goal.
+Always write text in the language of the user's latest message.
 Use a tool only when the user asks for that action (or confirms your offer). For "do it" style follow-ups, act on
 the earlier request. The text says in the user's language what you are doing, as already happening."""
 

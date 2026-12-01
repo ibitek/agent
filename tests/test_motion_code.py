@@ -16,13 +16,18 @@ export function render(ctx, t, { width, height }) { ctx.fillRect(0, 0, width * t
 
 @pytest.fixture
 def drafted(monkeypatch, catalog):
-    calls = []
+    plans = []
+    calls = type("Calls", (list,), {})()
 
     def generate(self, messages, *, model, **kwargs):
+        if "senior motion designer" in messages[0].content:
+            plans.append(messages)
+            return {"content": json.dumps({"direction": "**Concept** A bar grows across ten seconds."}), "usage": {"prompt_tokens": 100, "completion_tokens": 50, "synvio_cost_usd": "0.0005"}}
         calls.append({"model": model, "messages": messages, **kwargs})
         content = json.dumps({"title": "Bar", "summary": "A bar grows.", "code": MODULE})
         return {"content": content, "usage": {"prompt_tokens": 900, "completion_tokens": 300, "synvio_cost_usd": "0.002"}}
     monkeypatch.setattr(model_router.RoutedEngine, "generate", generate)
+    calls.plans = plans
     return calls
 
 
@@ -123,3 +128,18 @@ def test_an_svg_logo_is_sent_as_exact_vector_with_a_tested_example(client, draft
     assert svg in ask and "THREE.SVGLoader().parse(svg)" in ask
     assert "THREE.SVGLoader" in drafted[0]["messages"][0].content and "svg }" in drafted[0]["messages"][0].content
     assert reply["messages"][-1]["motion"]["svg"] == svg
+
+
+def test_a_plan_comes_first_and_reaches_the_code_and_the_chat(client, drafted):
+    login(client)
+    reply = client.post("/api/motion/draft", json=body(request_id="5" * 32)).json()
+    assert len(drafted.plans) == 1 and drafted[0]["max_tokens"] >= 12000
+    assert "Art direction" in drafted[0]["messages"][1].content and "ten seconds" in drafted[0]["messages"][1].content
+    assert "ten seconds" in reply["messages"][-1]["content"]
+    assert "language of the user" in drafted[0]["messages"][0].content
+
+
+def test_repairs_skip_the_plan(client, drafted):
+    login(client)
+    client.post("/api/motion/draft", json=body(request_id="6" * 32, previous_code=MODULE, error="boom"))
+    assert not drafted.plans and len(drafted) == 1
