@@ -59,6 +59,8 @@ async function load({ code, width, height, image, svg, three }) {
   canvas.width = width; canvas.height = height
   try {
     if (!THREE && three) THREE = await importSource(three)
+    // Helpers outside setup() often use THREE directly; make it a global too.
+    if (THREE) globalThis.THREE = THREE
     mod = await importSource(code)
     if (typeof mod.setup !== 'function' || typeof mod.render !== 'function') throw new Error('The module must export setup() and render().')
     let picture = null
