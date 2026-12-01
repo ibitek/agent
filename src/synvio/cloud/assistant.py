@@ -557,7 +557,7 @@ async def send(body: Send):
                 from .codex_workspace import automatic_edit_model
 
                 task_model = await asyncio.to_thread(automatic_edit_model, store)
-            if kind == "execute" and task_model.startswith(("codex:", "codex-browser:")) and runtime == "python":
+            if kind == "execute" and task_model.startswith(("codex:", "codex-browser:", "agent:")) and runtime == "python":
                 runtime = "source"
             if kind == "execute" and (automatic or task_model.startswith(("codex:", "codex-browser:"))) and runtime == "web" and not previous:
                 from .dev_environment import uses_react_starter

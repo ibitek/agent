@@ -14,6 +14,11 @@ def client():
 
 
 def automatic_edit_model(store):
+    from .routing_settings import current
+    if current().get('builder') == 'agent':
+        from .model_roles import resolve
+        if resolve('coder', current()):
+            return 'agent:auto'
     fallback = 'openai:low'
     from . import openai_route
     if os.environ.get('SYNVIO_ALLOW_EXPENSIVE_MODELS') != '1' or not openai_route.available():

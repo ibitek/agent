@@ -96,6 +96,16 @@ export default function RoutingSettings({ onSaved }) {
       onChange={model => save({ roles: { ...settings.roles, [row.role]: model || undefined } })}/>)}</ul>
     <p className="routing-note">“Next” roles are ready for the agent features that are rolling out; today Auto uses the Conversation role. Order reviewed {data.profile_reviewed_at}; ratings will replace it after test runs.</p>
 
+    <h4>Project builder <small>Who does coding and building work when the model is Auto</small></h4>
+    <div className="privacy-options builder-options" role="radiogroup" aria-label="Project builder">
+      {[{ id: 'codex', label: 'Codex', hint: 'OpenAI Codex CLI in a cloud workspace with a terminal. Proven, uses GPT-6.1 Sol.' },
+        { id: 'agent', label: 'Kaelia Agent', badge: 'New', hint: `Kaelia's own agent on the Coding role model (${data.roles.find(row => row.role === 'coder')?.resolved?.name || 'not connected yet'}). Searches before reading, never re-reads unchanged code.` }]
+        .map(option => { const active = (settings.builder || 'codex') === option.id
+          return <button key={option.id} type="button" role="radio" aria-checked={active} disabled={saving} className={`privacy-option ${active ? 'is-active' : ''}`} onClick={() => !active && save({ builder: option.id })}>
+            <strong>{option.label}{option.badge && <em>{option.badge}</em>}</strong><small>{option.hint}</small>
+          </button> })}
+    </div>
+
     <h4>Budgets <small>The most a single request may spend</small></h4>
     <div className="money-list">
       <MoneyField label="Conversation" hint="Questions, explanations, short answers." value={settings.budgets.chat} fallback="1" nullable nullLabel="Unlimited" disabled={saving} onSave={value => save({ budgets: { chat: value } })}/>

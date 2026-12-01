@@ -208,7 +208,7 @@ def update_routing(request: Request, body: dict):
     auth.check_origin(request)
     if not storage_ready():
         raise HTTPException(503, "Connect Redis storage to save settings.")
-    unknown = set(body) - {"mode", "privacy", "budgets", "limits", "roles"}
+    unknown = set(body) - {"mode", "privacy", "budgets", "limits", "roles", "builder"}
     if unknown:
         raise HTTPException(422, "Unknown settings: " + ", ".join(sorted(unknown)))
     try:

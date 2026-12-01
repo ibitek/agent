@@ -148,11 +148,15 @@ class MeteredEngine:
                 "invoice_verified": False, "calls": self.calls}
 
     def generate(self, messages, *, model, max_tokens=1024, **kwargs):
-        if self.blocked or model != self.model or kwargs.keys() - {"temperature", "response_format", "native_items"}:
+        if self.blocked or model != self.model or kwargs.keys() - {"temperature", "response_format", "native_items", "tools", "tool_choice"}:
             raise BudgetExceeded("Call blocked: the model, options or previous cost require review.")
         if "response_format" in kwargs and kwargs["response_format"] != {"type": "json_object"}:
             raise BudgetExceeded("Only the fixed JSON response format is supported by this budget guard.")
         native_size = 0
+        if kwargs.get("tools"):
+            if not getattr(self.engine, "supports_tools", False):
+                raise BudgetExceeded("Tool calls are not supported by this engine.")
+            native_size += len(json.dumps(kwargs["tools"], ensure_ascii=False).encode("utf-8"))
         if 'native_items' in kwargs:
             from .native_tools import TOOL
             if (not getattr(self.engine, 'supports_native_tools', False) or 'response_format' in kwargs
@@ -169,6 +173,8 @@ class MeteredEngine:
                 raise BudgetExceeded("Budget checks currently support text messages only.")
             role = getattr(message.role, "value", str(message.role))
             payload.append({"role": role, "content": content})
+            if getattr(message, "tool_calls", None):
+                native_size += len(json.dumps(message.tool_calls, ensure_ascii=False).encode("utf-8"))
             images = validate_images(getattr(message, "images", None) or [])
             require_vision(model, images)
             image_tokens += len(images) * VISION_TOKENS.get(model, 0)

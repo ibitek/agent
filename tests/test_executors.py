@@ -110,6 +110,6 @@ def test_openjarvis_research_runs_under_the_spending_limit(monkeypatch):
 def test_executors_endpoint_lists_roles_without_secrets(client, monkeypatch):
     login(client)
     body = client.get("/api/runs/executors").json()
-    assert {item["name"] for item in body["executors"]} == {"codex", "web-builder", "verify", "openjarvis-dev"}
+    assert {item["name"] for item in body["executors"]} == {"codex", "web-builder", "verify", "openjarvis-dev", "kaelia-agent"}
     assert "test-key-never-sent" not in str(body)
     assert set(body["openjarvis"]) == {"installed", "engines", "research_ready", "missing"}

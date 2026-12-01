@@ -17,8 +17,10 @@ DEFAULTS = {
     "budgets": {"chat": "1", "agent": "5", "media": None},
     "limits": {"daily_usd": "25", "media_job_usd": "15", "confirm_step_usd": "0.50"},
     "privacy": "no_training",
+    "builder": "codex",
     "roles": {},
 }
+BUILDERS = ("codex", "agent")
 _memo = {"at": 0.0, "value": None}
 MEMO_SECONDS = 30
 
@@ -59,6 +61,9 @@ def validate(value):
         raise SettingsError("Unknown mode.")
     if result["privacy"] not in PRIVACY:
         raise SettingsError("Unknown privacy policy.")
+    result["builder"] = value.get("builder", DEFAULTS["builder"])
+    if result["builder"] not in BUILDERS:
+        raise SettingsError("Unknown builder.")
     budgets = {**DEFAULTS["budgets"], **(value.get("budgets") or {})}
     result["budgets"] = {"chat": _amount(budgets["chat"], "Chat budget", True),
                          "agent": _amount(budgets["agent"], "Agent task budget", True),
@@ -91,7 +96,7 @@ def load(store=None):
 
 def save(store, update):
     merged = load(store)
-    for key in ("mode", "privacy"):
+    for key in ("mode", "privacy", "builder"):
         if key in update:
             merged[key] = update[key]
     for key in ("budgets", "limits"):

@@ -516,11 +516,23 @@ class RoutedEngine:
         self.only = only
         self.last_route = None
 
-    def _payload(self, route, item, messages, max_tokens, temperature, response_format):
+    supports_tools = True
+
+    @staticmethod
+    def _message(message):
+        item = {"role": getattr(message.role, "value", str(message.role)), "content": message.content}
+        for extra in ("tool_calls", "tool_call_id"):
+            if getattr(message, extra, None):
+                item[extra] = getattr(message, extra)
+        return item
+
+    def _payload(self, route, item, messages, max_tokens, temperature, response_format, tools=None, tool_choice=None):
         payload = {"model": item["id"], "max_tokens": max_tokens, "temperature": temperature,
-                   "messages": [{"role": getattr(message.role, "value", str(message.role)), "content": message.content} for message in messages]}
+                   "messages": [self._message(message) for message in messages]}
         if response_format:
             payload["response_format"] = response_format
+        if tools:
+            payload.update(tools=tools, tool_choice=tool_choice or "auto")
         policy = privacy_policy()
         if route == "openrouter":
             provider = {}
@@ -543,28 +555,38 @@ class RoutedEngine:
                 payload["providerOptions"] = {"gateway": options}
         return payload
 
-    def generate(self, messages, *, model, max_tokens=1000, temperature=0.2, response_format=None):
+    def generate(self, messages, *, model, max_tokens=1000, temperature=0.2, response_format=None, tools=None, tool_choice=None):
         routes = ranked_routes(model, self.only)
         if not routes:
             raise ValueError("This model is not connected or approved. Connect AI Gateway or OpenRouter in the server settings.")
         refusals = []
         for route, item in routes:
             url = ENDPOINTS[route][1]
-            response = httpx.post(url, json=self._payload(route, item, messages, max_tokens, temperature, response_format),
+            if tools and "tools" not in (item.get("caps") or []):
+                refusals.append(f"{ROUTE_LABELS[route]}: this model does not support tool use.")
+                continue
+            response = httpx.post(url, json=self._payload(route, item, messages, max_tokens, temperature, response_format, tools, tool_choice),
                                   headers={"Authorization": "Bearer " + token(route)}, timeout=60)
             if response.status_code in REJECTED:
                 refusals.append(f"{ROUTE_LABELS[route]}: {self._reason(route, response.status_code)}")
                 continue
             response.raise_for_status()
             data = response.json()
-            content = data["choices"][0]["message"].get("content")
-            if not isinstance(content, str):
+            message = data["choices"][0]["message"]
+            content = message.get("content")
+            calls = message.get("tool_calls") or []
+            if not isinstance(content, str) and not calls:
                 raise ValueError("The model route returned no text response.")
             usage = dict(data.get("usage") or {})
             usage["synvio_cost_usd"] = str(call_cost(route, item, usage))
             usage["synvio_route"] = route
             self.last_route = route
-            return {"content": content, "usage": usage, "model": model, "route": route}
+            result = {"content": content or "", "usage": usage, "model": model, "route": route}
+            if calls:
+                result["tool_calls"] = [{"id": call.get("id"), "type": "function", "function": {
+                    "name": (call.get("function") or {}).get("name", ""), "arguments": (call.get("function") or {}).get("arguments") or "{}"}}
+                    for call in calls if isinstance(call, dict)]
+            return result
         error = RouteRejected("No model route accepted the request; nothing was generated. " + " ".join(refusals))
         error.status_code = 429 if any("rate limit" in text for text in refusals) else 402
         raise error

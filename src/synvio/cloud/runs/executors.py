@@ -159,7 +159,17 @@ class OpenJarvisDeveloperExecutor:
         return 0
 
 
-EXECUTORS = {executor.name: executor for executor in (CodexExecutor(), WebBuilderExecutor(), VerifyExecutor(), OpenJarvisDeveloperExecutor())}
+class KaeliaAgentExecutor:
+    """Kaelia's own agent: native tools on any routed model (Vercel AI Gateway / OpenRouter)."""
+    name, purpose = "kaelia-agent", "repository"
+
+    def run(self, ctx):
+        from ..agent.loop import run as agent_run
+        from ..model_router import RoutedEngine
+        return agent_run(ctx.store, ctx.task, ctx.baseline, ctx.meter(RoutedEngine()), policy=ctx.policy, check_stop=ctx.check_stop)
+
+
+EXECUTORS = {executor.name: executor for executor in (CodexExecutor(), WebBuilderExecutor(), VerifyExecutor(), OpenJarvisDeveloperExecutor(), KaeliaAgentExecutor())}
 
 
 def select(task):
@@ -168,6 +178,8 @@ def select(task):
         return EXECUTORS["verify"]
     if task.get("model_id", "").startswith(("codex:", "codex-browser:")):
         return EXECUTORS["codex"]
+    if task.get("model_id", "").startswith("agent:") and task.get("runtime") in {"web", "app", "source"}:
+        return EXECUTORS["kaelia-agent"]
     if task.get("runtime") in {"web", "app", "source"}:
         return EXECUTORS["web-builder"]
     return EXECUTORS["openjarvis-dev"]

@@ -34,6 +34,19 @@ def local_reply() -> dict:
 def resolve_model(model_id: str) -> str:
     if model_id == AUTO_MODEL:
         model_id = "openai:low"
+    if model_id.startswith("agent:"):
+        from .model_roles import resolve
+        from .model_router import ranked_routes
+        from .routing_settings import current
+        name = model_id.removeprefix("agent:")
+        if name == "auto":
+            chosen = resolve("coder", current())
+            if not chosen:
+                raise HTTPException(403, "Kaelia Agent needs a connected coding model. Connect Vercel AI Gateway or OpenRouter (with credits).")
+            return chosen["model"]
+        if not ranked_routes(name):
+            raise HTTPException(403, "Connect Vercel AI Gateway or OpenRouter before selecting this model.")
+        return name
     if model_id.startswith('gateway:'):
         from .model_router import ranked_routes
         name = model_id.removeprefix('gateway:')
@@ -95,6 +108,18 @@ def model_catalog() -> list[dict]:
             result[-1]['unavailable_reason']='This model is not available to the server API account.'
         rate = [service_amount(value) for value in RATES[model]]
         result[-1].update(reasoning_mode=reasoning_for(mode), pricing={"input_per_million": str(rate[0]), "cached_input_per_million": str(rate[1]), "output_per_million": str(rate[2]), "currency": "USD"}, capabilities={"images": not mode.startswith("gateway:"), "workspace":mode.startswith(("codex:","codex-browser:"))}, description={"gpt-6.1-sol":"Codex workspace · reasoning, terminal and files" if mode.startswith(("codex:","codex-browser:")) else "Advanced coding · Responses API", "gpt-6-astra":"Codex workspace · highest capability" if mode.startswith(("codex:","codex-browser:")) else "Advanced reasoning · Responses API", "gpt-4o-mini": "Everyday · lowest cost", "gpt-4.1-mini": "Balanced · coding and instructions", "gpt-4.1": "Advanced · complex coding", "gpt-4o": "General purpose"}[model])
+    try:
+        from .model_roles import MODES, resolve
+        from .routing_settings import current
+        settings = current()
+        coder = resolve("coder", settings)
+    except Exception:
+        coder, settings = None, None
+    result.insert(1, {"id": "agent:auto", "label": "Kaelia Agent", "provider": "kaelia", "engine": "agent", "available": bool(coder),
+                      "unavailable_reason": None if coder else "Connect Vercel AI Gateway or OpenRouter (with credits) to use Kaelia Agent.",
+                      "description": (f"Kaelia's own coding agent with {coder['name']} ({MODES[settings['mode']]['label']} mode): native tools, "
+                                      "searches before reading, never re-reads unchanged code.") if coder else "Kaelia's own coding agent on any routed model.",
+                      "capabilities": {"images": False, "workspace": True}})
     result.extend(routed_catalog())
     return result
 
