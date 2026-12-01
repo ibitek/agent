@@ -43,6 +43,7 @@ export { none } from '@remotion/transitions/none'
 export * as shapes from '@remotion/shapes'
 export * as noise from '@remotion/noise'
 export * as paths from '@remotion/paths'
+export { Video as MediaVideo, Audio as MediaAudio } from '@remotion/media'
 export { renderMediaOnWeb, canRenderMediaOnWeb } from '@remotion/web-renderer'
 export { transform } from 'sucrase'`
 await build({ stdin: { contents: remotionEntry, resolveDir: root, loader: 'js' }, bundle: true, format: 'esm', platform: 'browser',

@@ -5,7 +5,7 @@ after the reply arrives (Motion needs the in-browser player, the model choice li
 """
 import re
 
-VIEWS = {"preview", "images", "video", "motion", "browser", "code", "live", "activity"}
+VIEWS = {"preview", "images", "video", "motion", "editor", "browser", "code", "live", "activity"}
 
 PROMPT = """You are inside the Kaelia workspace and can use its tools yourself. When the user asks for one of
 these things, call the tool instead of explaining how to do it or sending them elsewhere (never suggest Blender,
@@ -22,10 +22,18 @@ After Effects or other apps for something a tool does). The tool runs in the use
   Switches the model used for the next messages.
 {"action":"tool","tool":"import_repository","args":{"repository":"owner/name","branch":null,"private":false},"text":"one short line"}
   Imports a GitHub repository as a new project and opens it. private=true for the user's private repositories.
-{"action":"tool","tool":"open","args":{"view":"preview|images|video|motion|browser|code|live|activity"},"text":"one short line"}
+{"action":"tool","tool":"open","args":{"view":"preview|images|video|motion|editor|browser|code|live|activity"},"text":"one short line"}
   Opens a workspace view.
 {"action":"tool","tool":"browse","args":{"goal":"what to look at or do on the web"},"text":"one short line"}
   Opens the Browser view with a goal.
+{"action":"tool","tool":"edit_timeline","args":{"ops":[{"op":"add_text","text":"Kaelia","at":0,"duration":3}]},"text":"one short line"}
+  Edits the video in the Editor (one timeline per conversation, times in seconds). Operations:
+  add_clip {source:"motion:<version id>", track:"v1", at, in, duration, transition_in:{type:fade|slide|wipe,duration}},
+  add_text {text, at, duration, style:title|subtitle|caption}, move {clip, at, track}, trim {clip, in, duration},
+  split {clip, at}, delete {clip}, set_transition {clip, transition}, set_gain {clip, gain dB}, set_text {clip, text},
+  add_track {kind:video|text|audio}, set_ratio {ratio}, generate {prompt, duration, engine:auto|canvas|remotion, at}
+  (generate writes a new Motion clip in the background and places it on the timeline when it is ready).
+  Use clip ids and Motion version ids from the current timeline and assets below; never invent them.
 {"action":"tool","tool":"save_skill","args":{"name":"lowercase-with-hyphens","title":"Short title","description":"When to use it, one sentence","category":"motion|design|build|video|writing|support|other","body":"Markdown steps and rules"},"text":"one short line"}
   Drafts a reusable skill from this conversation (a style, a workflow, a checklist) and opens it in Settings > Skills,
   where the user reviews and saves it. Use when the user asks to remember a way of working as a skill.
@@ -72,6 +80,15 @@ def validate(action):
     if name == "open":
         view = _text(args.get("view"), 20)
         return {"name": name, "args": {"view": view.lower()}} if view and view.lower() in VIEWS else None
+    if name == "edit_timeline":
+        ops = args.get("ops")
+        known = {"add_clip", "add_text", "move", "trim", "split", "delete", "set_transition", "set_gain", "set_text", "add_track", "set_ratio", "generate"}
+        if not isinstance(ops, list) or not 0 < len(ops) <= 20 or any(not isinstance(op, dict) or op.get("op") not in known for op in ops):
+            return None
+        for op in ops:
+            if op["op"] == "generate" and not _text(op.get("prompt"), 3500):
+                return None
+        return {"name": name, "args": {"ops": ops}}
     if name == "save_skill":
         from .skills import CATEGORIES, NAME
         skill = {key: _text(args.get(key), limit) for key, limit in (("name", 48), ("title", 80), ("description", 300), ("body", 12000))}

@@ -464,6 +464,14 @@ async def send(body: Send):
                     messages.append(EngineMessage(role=Role.SYSTEM, content=(
                         "Skills you can load before answering when one fits the request (at most two per reply): "
                         '{"action":"skill","name":"<name>"}. The skill text comes back as the next message.\n' + skill_index)))
+                if not read_only:
+                    try:
+                        from .timeline import summary_for_model
+                        editor_state = summary_for_model(store, value, conversation)
+                    except Exception:
+                        editor_state = ""
+                    if editor_state:
+                        messages.append(EngineMessage(role=Role.SYSTEM, content=editor_state))
                 history = conversation["messages"][:-1]
                 messages.extend(EngineMessage(role=Role(role), content=text) for role, text in bounded_history(history))
                 if read_only:

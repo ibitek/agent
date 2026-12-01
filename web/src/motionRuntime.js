@@ -5,7 +5,7 @@ export const MOTION_RATIOS = { '16:9': [1280, 720], '9:16': [720, 1280], '1:1': 
 let threeSource = null
 // three.js as one ES module, fetched once from our origin and handed to the sandbox with each load.
 export function loadThree() {
-  threeSource = threeSource || fetch('/vendor/three/three.bundle.js').then(response => {
+  threeSource = threeSource || fetch('/vendor/three/three.bundle.js?v=' + (typeof __BUILD_ID__ === 'undefined' ? 'dev' : __BUILD_ID__)).then(response => {
     if (!response.ok) throw new Error('The 3D engine could not be loaded.')
     return response.text()
   }).catch(error => { threeSource = null; throw error })

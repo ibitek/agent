@@ -63,6 +63,11 @@ import { TerminalWindow } from '@phosphor-icons/react/dist/csr/TerminalWindow'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { Users } from '@phosphor-icons/react/dist/csr/Users'
 import { Wallet as PhWallet } from '@phosphor-icons/react/dist/csr/Wallet'
+import { Scissors as PhScissors } from '@phosphor-icons/react/dist/csr/Scissors'
+import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
+import { UploadSimple } from '@phosphor-icons/react/dist/csr/UploadSimple'
+import { TextT } from '@phosphor-icons/react/dist/csr/TextT'
+import { SpeakerHigh } from '@phosphor-icons/react/dist/csr/SpeakerHigh'
 import { WarningCircle } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { X as PhX } from '@phosphor-icons/react/dist/csr/X'
 import { XCircle as PhXCircle } from '@phosphor-icons/react/dist/csr/XCircle'
@@ -158,3 +163,9 @@ export const UsersRound = icon(Users)
 export const Wallet = icon(PhWallet)
 export const X = icon(PhX)
 export const XCircle = icon(PhXCircle)
+export const Scissors = icon(PhScissors)
+export const Undo2 = icon(ArrowCounterClockwise)
+export const Redo2 = icon(ArrowClockwise)
+export const Upload = icon(UploadSimple)
+export const Type = icon(TextT)
+export const Volume2 = icon(SpeakerHigh)

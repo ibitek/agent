@@ -1,0 +1,73 @@
+/* Editor tab. Workspace tokens from kaelia-identity.css. */
+.video-editor { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; min-height: 100%; box-sizing: border-box; color: var(--text); }
+.ve-head { display: flex; gap: 18px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+.ve-head h2 { margin: 0; font: 700 30px/1.1 var(--display); letter-spacing: -.02em; }
+.ve-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.ve-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ve-select { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--soft); }
+.ve-select select, .ve-fields input, .ve-fields select { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: 500 13px var(--body); }
+.ve-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); cursor: pointer; }
+.ve-primary, .ve-download, .ve-inspector-actions button, .ve-timeline-tools button, .ve-text-buttons button {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--text); font: 650 13px var(--body); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ve-primary { background: var(--button-fill); color: var(--button-ink); border-color: transparent; }
+.ve-primary:hover:not(:disabled) { background: #fff; }
+.ve-danger { color: var(--danger) !important; }
+.video-editor button:disabled { opacity: .45; cursor: not-allowed; }
+.video-editor button:focus-visible, .ve-clip:focus-visible, .ve-upload:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ve-error, .ve-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 12px; font-size: 13px; }
+.ve-error { border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); }
+.ve-error button { margin-left: auto; border: 0; background: none; color: inherit; font-size: 18px; cursor: pointer; }
+.ve-note { border: 1px solid var(--line); background: var(--surface); color: var(--soft); }
+.ve-muted { color: var(--muted); font-size: 13px; margin: 0; }
+.ve-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; align-items: start; }
+.ve-assets { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); max-height: 520px; overflow: auto; }
+.ve-assets h3 { display: flex; align-items: center; gap: 7px; margin: 6px 0 2px; font: 700 13px var(--display); color: var(--text); }
+.ve-assets h3 svg { color: var(--kaelia); }
+.ve-assets ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ve-assets li { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.ve-asset-icon { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); color: var(--kaelia); }
+.ve-asset-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ve-asset-name b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ve-asset-name small { color: var(--muted); font-size: 11.5px; }
+.ve-add { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); cursor: pointer; }
+.ve-upload { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--line-strong); color: var(--soft); font-size: 13px; cursor: pointer; }
+.ve-upload:hover { border-color: var(--kaelia); color: var(--text); }
+.ve-text-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.ve-text-buttons button { height: 30px; padding: 0 11px; text-transform: capitalize; }
+.ve-center { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ve-stage { position: relative; width: 100%; max-height: 460px; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.ve-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.ve-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--soft); text-align: center; pointer-events: none; }
+.ve-empty svg { color: var(--kaelia); }
+.ve-empty span { color: var(--muted); font-size: 13px; }
+.ve-transport { display: flex; align-items: center; gap: 12px; }
+.ve-transport button { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; border: 0; background: var(--button-fill); color: var(--button-ink); cursor: pointer; }
+.ve-transport output { font: 600 13px ui-monospace, monospace; color: var(--soft); }
+.ve-inspector { padding: 14px; border-radius: 16px; border: 1px solid var(--line-strong); background: var(--surface); }
+.ve-inspector header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.ve-inspector header button { border: 0; background: none; color: var(--muted); font-size: 20px; cursor: pointer; }
+.ve-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.ve-fields label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--soft); }
+.ve-fields label.wide { grid-column: 1 / -1; }
+.ve-inspector-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.ve-timeline { border-radius: 16px; border: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+.ve-scroll { overflow-x: auto; padding: 0 0 6px; }
+.ve-ruler { position: relative; height: 26px; margin-left: 0; border-bottom: 1px solid var(--line); cursor: pointer; background: var(--surface); }
+.ve-ruler span { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--line); padding-left: 4px; font: 600 10.5px ui-monospace, monospace; color: var(--muted); line-height: 26px; }
+.ve-track { position: relative; height: 64px; border-bottom: 1px solid var(--line); }
+.ve-track.is-text, .ve-track.is-audio { height: 50px; }
+.ve-track-name { position: sticky; left: 0; z-index: 2; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 8px; margin: 3px 0 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--muted); font-size: 11px; font-weight: 700; pointer-events: none; }
+.ve-clip { position: absolute; top: 22px; bottom: 5px; display: flex; align-items: flex-end; padding: 0 10px 4px; border-radius: 9px; overflow: hidden; cursor: grab; touch-action: none; user-select: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--kaelia) 34%, var(--surface-2)), color-mix(in srgb, var(--kaelia) 18%, var(--surface))); border: 1px solid color-mix(in srgb, var(--kaelia) 45%, transparent); box-sizing: border-box; }
+.is-text .ve-clip { background: linear-gradient(180deg, #3a3a68, #2a2a48); border-color: #6b6bd0; }
+.is-audio .ve-clip { background: linear-gradient(180deg, #1f4a3a, #183528); border-color: #4fae86; }
+.ve-clip:active { cursor: grabbing; }
+.ve-clip.is-selected { outline: 2px solid var(--text); outline-offset: 1px; }
+.ve-clip-label { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ve-handle { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: color-mix(in srgb, var(--text) 18%, transparent); }
+.ve-transition { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--text) 35%, transparent), transparent); }
+.ve-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--kaelia); pointer-events: none; z-index: 3; }
+.ve-timeline-tools { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.ve-timeline-tools button { height: 30px; padding: 0 11px; }
+@media (max-width: 1000px) { .ve-body { grid-template-columns: 1fr; } .ve-assets { max-height: none; } }
