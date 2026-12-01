@@ -202,10 +202,10 @@ export default function MotionCode({ transfer, onTransfer, conversationId, saved
           {!reference && <input type="file" accept={[...imageTypes, 'image/svg+xml'].join(',')} hidden onChange={attach}/>}</label>
       </div>
       <div className="motion-actions">
-        <button type="button" className="motion-primary" disabled={busy || prompt.trim().length < 3} onClick={() => draft({ text: prompt.trim() })}>
+        <button type="button" className="motion-primary" disabled={busy || prompt.trim().length < 3} title={busy ? 'Kaelia is working on a draft.' : prompt.trim().length < 3 ? 'Describe the animation first.' : undefined} onClick={() => draft({ text: prompt.trim() })}>
           {busy ? <><LoaderCircle className="spin" size={15}/>{status === 'fixing' ? 'Fixing an error…' : 'Writing motion code…'}</> : <><Sparkles size={15}/>{version ? 'New animation' : 'Generate'}</>}
         </button>
-        {version && <button type="button" disabled={busy || !canRevise} onClick={() => draft({ text: prompt.trim(), base: version })}><RotateCw size={14}/>Revise this one</button>}
+        {version && <button type="button" disabled={busy || !canRevise} title={busy ? 'Wait until Kaelia finishes the current draft.' : !canRevise ? 'Describe the change in the box above first.' : 'Change this version and keep everything else'} onClick={() => draft({ text: prompt.trim(), base: version })}><RotateCw size={14}/>Revise this one</button>}
       </div>
       {error && <p className="motion-error" role="alert"><Warning size={13}/>{error}</p>}
       {versions.length > 0 && <div className="motion-versions">

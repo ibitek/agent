@@ -11,7 +11,7 @@
   --hover: #2c2c2f;
   --line: #242426;
   --line-strong: #333336;
-  --muted: #8d8d92;
+  --muted: #9b9ba1;
   --soft: #c8c8cc;
   --text: #ededee;
   --kaelia: #ffb38a;
@@ -36,7 +36,7 @@
   --body: 'Nunito Variable', ui-sans-serif, system-ui, sans-serif;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238d8d92' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239b9ba1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 :root[data-theme=light] {
@@ -48,7 +48,7 @@
   --hover: #e4e4e7;
   --line: #e6e6e8;
   --line-strong: #d4d4d8;
-  --muted: #6e6e74;
+  --muted: #5c5c62;
   --soft: #3f3f44;
   --text: #151517;
   --accent: #3f3f44;
@@ -58,15 +58,15 @@
   --iris: #3f3f44;
   --iris-soft: #f0f0f1;
   --iris-border: #d4d4d8;
-  --ok: #2f8a52;
-  --warn: #9a6a12;
-  --danger: #c03a4f;
+  --ok: #1d6a3c;
+  --warn: #7a5208;
+  --danger: #a52a3e;
   --button-fill: #151517;
   --button-ink: #fafafa;
   --canvas-dot: #e1e1e4;
   --focus: #3f3f44;
   --shadow: 0 16px 40px -22px #18181b40;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e6e74' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c5c62' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
@@ -147,7 +147,10 @@ body, .unified-shell, .login-page { font-family: var(--body); }
 }
 .run-status-actions button:not(.run-status-primary):hover, .unified-shell .pause-work-button:hover:not(:disabled), .unified-shell .confirm-work-button:hover:not(:disabled), .unified-shell .image-studio-button:not(.primary):hover:not(:disabled) { background: var(--hover); border-color: var(--line-strong); opacity: 1; }
 .unified-shell .pause-work-button { margin-top: var(--space-2); }
-:where(.unified-shell, .login-page) :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:where(.unified-shell, .login-page, dialog) :is(button, a, input, select, textarea, summary, [role=button], [tabindex='0']):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Every control: a not-allowed cursor when disabled, and at least a 32 px target for icon-only buttons. */
+:where(.unified-shell, dialog) button:disabled { cursor: not-allowed; }
+.unified-shell .icon-button { min-width: 32px; min-height: 32px; }
 
 /* Selects: round, quiet, with a drawn chevron instead of the operating system's box. */
 .unified-shell select, .login-page select, .account-panel select {
@@ -291,3 +294,14 @@ body, .unified-shell, .login-page { font-family: var(--body); }
 .spend-stops button[aria-pressed=true] { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
 .spend-control { background: var(--panel); border-color: var(--line); border-radius: 20px; }
 .spend-popover { border-radius: 24px; background: var(--side); border-color: var(--line-strong); }
+
+/* Consistency: older panels used blue tints; they follow the graphite tokens now. */
+.unified-shell .live-work-progress { background: var(--surface); border: 1px solid var(--line); }
+.unified-shell .live-work-progress > strong { color: var(--soft); }
+.unified-shell .live-work-progress > div { color: var(--text); }
+.unified-shell .live-work-progress small { color: var(--muted); }
+.unified-shell .activity-dot { background: var(--kaelia); }
+.unified-shell .live-browser button, .unified-shell .explorer button { border-color: var(--line-strong); }
+.unified-shell .live-browser button:hover:not(:disabled), .unified-shell .explorer button:hover:not(:disabled) { background: var(--hover); border-color: var(--line-strong); transform: none; }
+.unified-shell .resume-work { border-color: var(--line-strong); background: var(--surface); }
+.unified-shell .hero-orb { border-color: var(--line-strong); color: var(--kaelia); background: var(--surface); box-shadow: none; animation: none; }

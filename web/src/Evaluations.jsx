@@ -84,7 +84,7 @@ export default function Evaluations() {
           <td>{entry.score == null ? (entry.status === 'running' ? <LoaderCircle className="spin" size={13}/> : '—') : `${entry.score}/10`}</td>
           <td>{money(entry.cost_usd)}</td><td>{seconds(entry.duration_s)}</td>
           <td>{entry.checks?.length ? <details className="eval-checks"><summary>{entry.checks.filter(item => item.passed).length}/{entry.checks.length} checks{entry.verification ? ` · ${entry.verification}` : ''}</summary>
-            <ul>{entry.checks.map(item => <li key={item.name} className={item.passed ? 'ok' : 'no'}>{item.passed ? '✓' : '✗'} {item.name}</li>)}</ul>{entry.reason && <small>{entry.reason}</small>}</details> : <small>{entry.status}</small>}</td>
+            <ul>{entry.checks.map(item => <li key={item.name} className={item.passed ? 'ok' : 'no'}>{item.passed ? <Check size={13} aria-label="Passed"/> : <X size={13} aria-label="Failed"/>} {item.name}</li>)}</ul>{entry.reason && <small>{entry.reason}</small>}</details> : <small>{entry.status}</small>}</td>
         </tr>)}
       </tbody></table>
     </details>)}
