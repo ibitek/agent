@@ -1,0 +1,81 @@
+/* Settings > Skills. Uses the workspace tokens from kaelia-identity.css. */
+.skills-panel { display: flex; flex-direction: column; gap: 18px; padding: 4px 2px 8px; }
+.skills-intro { display: flex; gap: 20px; align-items: flex-end; justify-content: space-between; padding: 22px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+.skills-intro h3 { margin: 6px 0 6px; font: 700 24px/1.15 var(--display); letter-spacing: -.02em; color: var(--text); }
+.skills-intro p { margin: 0; max-width: 560px; color: var(--soft); font-size: 14px; line-height: 1.5; }
+.skills-new, .skills-danger { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent;
+  font: 700 14px var(--body); cursor: pointer; white-space: nowrap; transition: background .2s, border-color .2s; }
+.skills-new { background: var(--button-fill); color: var(--button-ink); }
+.skills-new:hover:not(:disabled) { background: #ffffff; }
+.skills-danger { background: transparent; border-color: var(--line-strong); color: var(--danger); }
+.skills-danger:hover:not(:disabled) { border-color: var(--danger); }
+.skills-new:disabled, .skills-danger:disabled { opacity: .45; cursor: not-allowed; }
+.skills-new:focus-visible, .skills-danger:focus-visible, .skill-open:focus-visible, .skills-chips button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.skills-error { margin: 0; padding: 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); font-size: 14px; }
+.skills-muted { margin: 0; color: var(--muted); font-size: 14px; }
+.skills-muted.small { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.skills-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.skills-search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; min-width: 220px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--muted); }
+.skills-search input { flex: 1; border: 0; background: transparent; color: var(--text); font: 500 14px var(--body); outline: none; min-width: 0; }
+.skills-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.skills-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.skills-chips button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--soft); font: 650 13px var(--body); cursor: pointer; }
+.skills-chips button:hover { border-color: var(--line-strong); color: var(--text); }
+.skills-chips button[aria-pressed=true] { background: var(--surface-2); border-color: var(--line-strong); color: var(--text); }
+.skills-chips button svg { color: var(--kaelia); }
+.skills-group header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.skills-group h4 { margin: 0; font: 700 15px var(--display); color: var(--text); }
+.skills-group header span { color: var(--muted); font-size: 13px; }
+.skills-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.skill-card { display: flex; align-items: flex-start; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); transition: border-color .2s, opacity .2s; }
+.skill-card:hover { border-color: var(--line-strong); }
+.skill-card.is-off { opacity: .55; }
+.skill-open { flex: 1; display: flex; gap: 12px; align-items: flex-start; padding: 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.skill-icon { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--kaelia); }
+.skill-icon.large { width: 46px; height: 46px; border-radius: 14px; }
+.skill-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.skill-text strong { color: var(--text); font-size: 14px; }
+.skill-text small { color: var(--soft); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.skill-text em { color: var(--muted); font-size: 12px; font-style: normal; }
+.skill-switch { position: relative; flex: none; margin-top: 16px; width: 36px; height: 20px; cursor: pointer; }
+.skill-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.skill-switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-strong); transition: background .2s; }
+.skill-switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--ease-out), background .2s; }
+.skill-switch input:checked + span { background: color-mix(in srgb, var(--kaelia) 30%, var(--surface-2)); border-color: color-mix(in srgb, var(--kaelia) 60%, transparent); }
+.skill-switch input:checked + span::after { transform: translateX(16px); background: var(--kaelia); }
+.skill-switch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.skill-editor-head { display: flex; gap: 14px; align-items: center; }
+.skill-editor-head > div { flex: 1; }
+.skill-editor-head h3 { margin: 4px 0 2px; font: 700 22px/1.2 var(--display); color: var(--text); }
+.skill-description { margin: 0; color: var(--soft); font-size: 15px; }
+.skill-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.skill-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--soft); }
+.skill-form label.wide { grid-column: 1 / -1; }
+.skill-form small { color: var(--muted); font-weight: 500; }
+.skill-form input, .skill-form select, .skill-body { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: 500 14px var(--body); }
+.skill-form input:disabled { opacity: .6; }
+.skill-body { width: 100%; min-height: 280px; resize: vertical; font: 500 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; box-sizing: border-box; }
+.skill-form input:focus-visible, .skill-form select:focus-visible, .skill-body:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.skill-body-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 13px; color: var(--soft); }
+.skill-preview { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); max-height: 420px; overflow: auto; color: var(--text); }
+.skill-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.skill-history h4 { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; font: 700 14px var(--display); color: var(--text); }
+.skill-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.skill-history li { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; color: var(--text); }
+.skill-history small { display: block; color: var(--muted); font-size: 12px; }
+.skill-history button { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: 650 13px var(--body); cursor: pointer; }
+@media (max-width: 720px) { .skills-intro { flex-direction: column; align-items: flex-start; } .skill-form { grid-template-columns: 1fr; } }
+.skill-markdown { font-size: 14px; line-height: 1.6; color: var(--soft); }
+.skill-markdown h3, .skill-markdown h4, .skill-markdown h5, .skill-markdown h6 { color: var(--text); font-family: var(--display); margin: 16px 0 6px; }
+.skill-markdown h3 { font-size: 19px; margin-top: 0; } .skill-markdown h4 { font-size: 16px; } .skill-markdown h5, .skill-markdown h6 { font-size: 14px; }
+.skill-markdown p { margin: 0 0 10px; }
+.skill-markdown ul, .skill-markdown ol { margin: 0 0 10px; padding-left: 22px; }
+.skill-markdown li { margin: 3px 0; }
+.skill-markdown strong { color: var(--text); }
+.skill-markdown code { padding: 1px 6px; border-radius: 6px; background: var(--surface-2); font: 500 12.5px ui-monospace, monospace; color: var(--text); }
+.skill-markdown pre { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); overflow: auto; }
+.skill-markdown pre code { padding: 0; background: none; }
+.skill-markdown table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 13px; }
+.skill-markdown th, .skill-markdown td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.skill-markdown th { color: var(--muted); font-weight: 700; }

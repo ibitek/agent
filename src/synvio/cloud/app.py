@@ -38,6 +38,7 @@ from .video_render import router as video_render_router
 from .runs.api import router as runs_router
 from .dev_environment import router as developer_environment_router
 from .public_site import router as public_site_router
+from .skills import router as skills_router
 from .common import JOB_SECONDS, PROJECT, estimate, greeting, limits, local_reply, model_catalog, public_error, resolve_model, safe_path
 from .store import PUBLIC, StorageUnavailable, Store, WorkspaceRequired, ready as storage_ready, reset_workspace, use_workspace
 from .setup import prepare as prepare_sandbox, saved_snapshot
@@ -48,6 +49,7 @@ os.environ.setdefault("OPENJARVIS_HOME", str(Path(tempfile.gettempdir()) / "synv
 
 app = FastAPI(title="Kaelia API", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(public_site_router)
+app.include_router(skills_router)
 app.include_router(editor_router)
 app.include_router(developer_environment_router)
 app.include_router(assistant_router)

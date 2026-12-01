@@ -22,7 +22,7 @@ def drafted(monkeypatch, catalog):
     def generate(self, messages, *, model, **kwargs):
         if "senior motion designer" in messages[0].content:
             plans.append(messages)
-            return {"content": json.dumps({"direction": "**Concept** A bar grows across ten seconds."}), "usage": {"prompt_tokens": 100, "completion_tokens": 50, "synvio_cost_usd": "0.0005"}}
+            return {"content": json.dumps({"direction": "**Concept** A bar grows across ten seconds.", "skills": ["easing", "no-such-skill"]}), "usage": {"prompt_tokens": 100, "completion_tokens": 50, "synvio_cost_usd": "0.0005"}}
         calls.append({"model": model, "messages": messages, **kwargs})
         content = json.dumps({"title": "Bar", "summary": "A bar grows.", "code": MODULE})
         return {"content": content, "usage": {"prompt_tokens": 900, "completion_tokens": 300, "synvio_cost_usd": "0.002"}}
@@ -143,3 +143,11 @@ def test_repairs_skip_the_plan(client, drafted):
     login(client)
     client.post("/api/motion/draft", json=body(request_id="6" * 32, previous_code=MODULE, error="boom"))
     assert not drafted.plans and len(drafted) == 1
+
+
+def test_the_plan_picks_skills_and_the_code_call_gets_them(client, drafted):
+    login(client)
+    client.post("/api/motion/draft", json=body(request_id="7" * 32))
+    assert "Skills available:" in drafted.plans[0][1].content and "- easing:" in drafted.plans[0][1].content
+    ask = drafted[0]["messages"][1].content
+    assert "Skills chosen for this piece" in ask and "Easing curves" in ask and "no-such-skill" not in ask

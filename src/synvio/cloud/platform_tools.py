@@ -26,6 +26,9 @@ After Effects or other apps for something a tool does). The tool runs in the use
   Opens a workspace view.
 {"action":"tool","tool":"browse","args":{"goal":"what to look at or do on the web"},"text":"one short line"}
   Opens the Browser view with a goal.
+{"action":"tool","tool":"save_skill","args":{"name":"lowercase-with-hyphens","title":"Short title","description":"When to use it, one sentence","category":"motion|design|build|video|writing|support|other","body":"Markdown steps and rules"},"text":"one short line"}
+  Drafts a reusable skill from this conversation (a style, a workflow, a checklist) and opens it in Settings > Skills,
+  where the user reviews and saves it. Use when the user asks to remember a way of working as a skill.
 Always write text in the language of the user's latest message.
 Use a tool only when the user asks for that action (or confirms your offer). For "do it" style follow-ups, act on
 the earlier request. The text says in the user's language what you are doing, as already happening."""
@@ -69,6 +72,13 @@ def validate(action):
     if name == "open":
         view = _text(args.get("view"), 20)
         return {"name": name, "args": {"view": view.lower()}} if view and view.lower() in VIEWS else None
+    if name == "save_skill":
+        from .skills import CATEGORIES, NAME
+        skill = {key: _text(args.get(key), limit) for key, limit in (("name", 48), ("title", 80), ("description", 300), ("body", 12000))}
+        if not all(skill.values()) or not NAME.fullmatch(skill["name"]) or len(skill["body"]) < 20:
+            return None
+        category = _text(args.get("category"), 20)
+        return {"name": name, "args": {**skill, "category": category if category in CATEGORIES else "other"}}
     if name == "browse":
         goal = _text(args.get("goal"), 600)
         return {"name": name, "args": {"goal": goal}} if goal else None

@@ -454,6 +454,16 @@ async def send(body: Send):
                 if not read_only:
                     from .platform_tools import PROMPT as TOOLS, model_list
                     messages.append(EngineMessage(role=Role.SYSTEM, content=TOOLS + "\n" + model_list()))
+                try:
+                    from .skills import index_text
+                    skill_index = index_text(store)
+                except Exception:
+                    skill_index = ""
+                if skill_index:
+                    # Only names and descriptions; a body enters the context when the model asks for it.
+                    messages.append(EngineMessage(role=Role.SYSTEM, content=(
+                        "Skills you can load before answering when one fits the request (at most two per reply): "
+                        '{"action":"skill","name":"<name>"}. The skill text comes back as the next message.\n' + skill_index)))
                 history = conversation["messages"][:-1]
                 messages.extend(EngineMessage(role=Role(role), content=text) for role, text in bounded_history(history))
                 if read_only:
@@ -484,7 +494,9 @@ async def send(body: Send):
                     store.call("ZADD", store.key("chat-cost-history"), time.time(), cost_id)
                 with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
                     meter = MeteredEngine(engine, model, chat_cap, persist)
-                    for index in range(4):
+                    loads = 0
+                    for index in range(6):
+                        attempt = index - loads  # loading a skill does not use up an attempt
                         result = meter.generate(messages, model=model, temperature=0.2, max_tokens=1000, response_format={"type": "json_object"})
                         try:
                             action = json.loads(result.get("content", ""))
@@ -498,7 +510,7 @@ async def send(body: Send):
                             call = None if read_only else validate_tool(action)
                             if call:
                                 return {"action": "tool", "tool": call, "text": str(action.get("text") or "")[:2500 if call["name"] == "motion" else 600]}, meter.summary()
-                            if index == 3:
+                            if attempt >= 3:
                                 raise HTTPException(502, "The assistant returned an invalid tool call. Nothing was run.")
                             messages.append(EngineMessage(role=Role.ASSISTANT, content=json.dumps(action)))
                             messages.append(EngineMessage(role=Role.USER, content="That tool call is not available or its arguments are invalid. Use one listed tool with valid args, or reply."))
@@ -511,7 +523,18 @@ async def send(body: Send):
                             if not isinstance(action.get(field), str) or not 0 < len(action[field]) <= 10000:
                                 raise HTTPException(502, "The assistant returned an invalid action.")
                             return action, meter.summary()
-                        if index == 3 or kind not in {"list", "read"}:
+                        if kind == "skill":
+                            from .skills import load as load_skill
+                            loaded = load_skill(store, action.get("name")) if loads < 2 else None
+                            messages.append(EngineMessage(role=Role.ASSISTANT, content=json.dumps(action)))
+                            if loaded:
+                                loads += 1
+                                inspected.append("Used skill: " + loaded["title"])
+                                messages.append(EngineMessage(role=Role.USER, content=loaded["text"][:12000]))
+                            else:
+                                messages.append(EngineMessage(role=Role.USER, content="That skill is not available. Answer without it."))
+                            continue
+                        if attempt >= 3 or kind not in {"list", "read"}:
                             raise HTTPException(502, "Inspection limit reached. No files were changed.")
                         if source is None:
                             source = files_for(store, conversation)

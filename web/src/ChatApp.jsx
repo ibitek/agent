@@ -48,7 +48,7 @@ export default function ChatApp(){
   const [environments,setEnvironments]=useState(false),[details,setDetails]=useState(true),[tab,setTab]=useState('preview'),[mobile,setMobile]=useState(false)
   const [previewRuntime,setPreviewRuntime]=useState({taskId:null,items:[]}),[previewNonce,setPreviewNonce]=useState(0)
   const [liveFile,setLiveFile]=useState(null)
-  const [account,setAccount]=useState(null),[github,setGithub]=useState(false)
+  const [account,setAccount]=useState(null),[skillDraft,setSkillDraft]=useState(null),[github,setGithub]=useState(false)
   const [collapsed,setCollapsed]=useState(true),[focusPreview,setFocusPreview]=useState(false)
   const composerInput=useRef(null)
   const bottom=useRef(null),logRef=useRef(null),loadNumber=useRef(0),dirtyFiles=useRef(false),startedRuns=useRef(new Set())
@@ -211,6 +211,9 @@ export default function ChatApp(){
         else{setDetails(true);changeWorkspaceTab(args.view)}
       }else if(tool.name==='browse'){
         setBrowserRequest({id:uuid(),goal:args.goal});setDetails(true);setTab('browser')
+      }else if(tool.name==='save_skill'){
+        // A draft only: the owner reviews it in Settings > Skills and presses Save.
+        setSkillDraft(args);setAccount('skills')
       }
     }catch(cause){setError(cause.message)}
   }
@@ -354,7 +357,7 @@ export default function ChatApp(){
   const legacy=tasks.filter(task=>!history.some(chat=>chat.last_task_id===task.id)).slice(0,8)
   const threadRuns=activeTask?tasks.filter(task=>(task.thread_id||task.id)===(activeTask.thread_id||activeTask.id)).sort((a,b)=>a.created_at-b.created_at):[]
   return <div className={`app-shell unified-shell builder-layout ${tab==='video'||tab==='motion'?'video-workspace':''} ${focusPreview?'preview-focused':''} ${mobile?'sidebar-is-open':''} ${collapsed?'sidebar-collapsed':''}`}>
-  {(!collapsed||mobile)&&<button className="history-scrim" aria-label="Close conversation history" onClick={()=>{setCollapsed(true);setMobile(false)}}/>}{github&&<GitHubPanel key={selected} taskId={selected} onClose={()=>setGithub(false)} onImport={async value=>{await refresh();await open(value)}}/>}{account&&<AccountPanel onModelsChanged={async()=>{const value=await getJSON('/api/models');setModels(value.items)}} initialTab={account} onRoutingSaved={setRouting} {...{models,modelId,setModelId}} onClose={()=>setAccount(null)}/>}{environments&&<EnvironmentPanel health={health} onClose={()=>setEnvironments(false)}/>}
+  {(!collapsed||mobile)&&<button className="history-scrim" aria-label="Close conversation history" onClick={()=>{setCollapsed(true);setMobile(false)}}/>}{github&&<GitHubPanel key={selected} taskId={selected} onClose={()=>setGithub(false)} onImport={async value=>{await refresh();await open(value)}}/>}{account&&<AccountPanel onModelsChanged={async()=>{const value=await getJSON('/api/models');setModels(value.items)}} initialTab={account} skillDraft={skillDraft} onSkillDraftUsed={()=>setSkillDraft(null)} onRoutingSaved={setRouting} {...{models,modelId,setModelId}} onClose={()=>setAccount(null)}/>}{environments&&<EnvironmentPanel health={health} onClose={()=>setEnvironments(false)}/>}
   <aside className="sidebar"><div className="brand"><div className="brand-mark"><KaeliaMark size={34}/></div><strong>Kaelia</strong><button className="icon-button sidebar-toggle" onClick={()=>window.matchMedia('(min-width: 851px)').matches?setCollapsed(true):setMobile(false)} aria-label="Close sidebar"><PanelLeftClose size={17}/></button></div><button className="new-task" onClick={fresh} disabled={loading}><Plus size={16}/>New conversation</button><div className="side-label">Conversations <span>{history.length}</span></div><nav className="history-list" aria-label="Conversation history">{history.length===0&&<div className="empty-history">No conversations yet.</div>}{history.map(item=><button disabled={loading} key={item.id} className={`history-item ${conversationId===item.id?'selected':''}`} onClick={()=>open(item.id)}><MessageSquare size={14}/><span className="history-copy"><span>{item.title}</span><small>{new Date(item.updated_at*1000).toLocaleDateString('en',{month:'short',day:'numeric'})}</small></span></button>)}</nav>
   {projects.length>0&&<><div className="side-label">Saved projects</div><nav className="history-list" aria-label="Saved projects">{projects.map(project=><button className="history-item" key={project.id} disabled={loading} onClick={async()=>{if(dirtyFiles.current){setError('Save or discard your file edits first.');return;}try{const data=await getJSON(`/api/projects/${project.id}/open`,{method:'POST'});await refresh();await open(data.conversation_id)}catch(cause){setError(cause.message)}}}><FolderOpen size={14}/><span className="history-copy"><span>{project.title}</span></span></button>)}</nav></>}
   {legacy.length>0&&<><div className="side-label">Earlier work</div><nav className="history-list" aria-label="Previous work">{legacy.map(task=><button key={task.id} className="history-item" disabled={loading} onClick={()=>{loadNumber.current++;setOpening(false);setConversationId(null);setMessages([{id:task.id,role:'user',content:task.task},{id:task.id+'-work',role:'assistant',content:'Your saved work is available below.',task_id:task.id}]);setSelected(task.id);setDetails(true);setTab('preview');setCollapsed(true);setMobile(false)}}><FolderOpen size={14}/><span className="history-copy"><span>{task.task}</span></span></button>)}</nav></>}

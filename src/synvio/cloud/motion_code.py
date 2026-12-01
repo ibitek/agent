@@ -161,7 +161,7 @@ def motion_model():
     return resolved
 
 
-def messages_for(body, can_see=False, direction=None):
+def messages_for(body, can_see=False, direction=None, guidance=None):
     """The original request (with the reference image when the model can see it), then the revision or repair."""
     from openjarvis.core.types import Message, Role
     width, height = RATIOS[body.ratio]
@@ -180,6 +180,8 @@ def messages_for(body, can_see=False, direction=None):
         ask += "\nThe reference is also an exact SVG vector, passed to setup() as `svg`; build the logo from it:\n```svg\n" + body.svg + "\n```\nA tested module that extrudes an SVG logo; adapt it to the request and keep its SVG parsing:\n```js\n" + SVG_EXAMPLE + "```"
     if direction:
         ask += "\n\nArt direction to follow closely (timing, camera, palette, techniques):\n" + direction
+    if guidance:
+        ask += "\n\nSkills chosen for this piece; apply them:\n\n" + "\n\n".join(guidance)
     items =[Message(role=Role.SYSTEM, content=CONTRACT), Message(role=Role.USER, content=ask, images=body.images if shown else None)]
     if body.previous_code:
         items.append(Message(role=Role.ASSISTANT, content=json.dumps({"title": "Current version", "summary": "", "code": body.previous_code})))
@@ -227,16 +229,19 @@ PLAN = """You are a senior motion designer planning an animation before it is co
 the user's request, as short Markdown: **Concept**, **Look** (palette with hex colours, materials, lighting, typography),
 **Camera**, **Timeline** (beats with seconds across the whole duration, 8-30 s unless the user asks otherwise; never default to 5 s),
 **Techniques** (what to render with: 2D canvas layers, three.js with bloom, particles, easing). Be concrete and ambitious, under
-1,500 characters, never mention code errors. Reply with JSON only: {"direction": "<markdown>"}"""
+1,500 characters, never mention code errors. When skills are listed, also pick up to three that fit this piece.
+Reply with JSON only: {"direction": "<markdown>", "skills": ["<skill name>", ...]}"""
 
 
-def plan_messages(body, can_see):
+def plan_messages(body, can_see, skill_index=""):
     from openjarvis.core.types import Message, Role
     ask = f"Request: {body.prompt}\nFormat: {body.ratio}."
     if body.original_prompt and body.previous_code:
         ask = f"Original request: {body.original_prompt}\nChange to apply to the existing animation: {body.prompt}\nFormat: {body.ratio}."
     if body.svg:
         ask += " A logo vector is supplied and must be built exactly."
+    if skill_index:
+        ask += "\nSkills available:\n" + skill_index
     return [Message(role=Role.SYSTEM, content=PLAN), Message(role=Role.USER, content=ask, images=body.images if can_see else None)]
 
 
@@ -244,6 +249,29 @@ def parse_direction(content):
     data = json.loads(content)
     text = data.get("direction") if isinstance(data, dict) else None
     return text.strip()[:2500] if isinstance(text, str) and len(text.strip()) > 20 else None
+
+
+def parse_skills(content):
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        return []
+    names = data.get("skills") if isinstance(data, dict) else None
+    return [name for name in names if isinstance(name, str)][:3] if isinstance(names, list) else []
+
+
+def skill_guidance(names):
+    """Bodies of the chosen, enabled skills of this workspace (motion and design only)."""
+    from .skills import load
+    store = Store()
+    loaded = [load(store, name) for name in names]
+    return [item["text"][:6000] for item in loaded if item]
+
+
+def skill_index_for_motion():
+    from .skills import index_text
+    store = Store()
+    return "\n".join(part for part in (index_text(store, "motion"), index_text(store, "design")) if part)
 
 
 def parse(content):
@@ -284,15 +312,20 @@ async def draft(body: Draft):
     def run():
         with engine_for(SYNVIOConfig(provider="openai", engine="cloud", model_override=model)) as engine:
             meter = MeteredEngine(engine, model, budget, persist)
-            direction = None
+            direction, guidance = None, []
             if not body.error:
-                # First a short art direction, then the code that follows it.
+                # First a short art direction (choosing skills from the library), then the code that follows it.
                 try:
-                    plan = meter.generate(plan_messages(body, can_see), model=model, max_tokens=2500, temperature=0.6, response_format={"type": "json_object"})
+                    index = skill_index_for_motion()
+                except Exception:
+                    index = ""
+                try:
+                    plan = meter.generate(plan_messages(body, can_see, index), model=model, max_tokens=2500, temperature=0.6, response_format={"type": "json_object"})
                     direction = parse_direction(plan.get("content"))
+                    guidance = skill_guidance(parse_skills(plan.get("content"))) if index else []
                 except (ValueError, TypeError, KeyError):
                     direction = None
-            result = meter.generate(messages_for(body, can_see, direction), model=model, max_tokens=16000, temperature=0.3, response_format={"type": "json_object"})
+            result = meter.generate(messages_for(body, can_see, direction, guidance), model=model, max_tokens=16000, temperature=0.3, response_format={"type": "json_object"})
             return (result, direction), meter.summary()
     try:
         (result, direction), cost = await asyncio.to_thread(run)
