@@ -23,3 +23,13 @@ test('loose Polish and English motion requests open AI motion, app work does not
     assert.equal(videoStudioAction(text, false)?.type, 'motion', text)
   assert.equal(videoStudioAction('zrób animację przycisku w komponencie React', false), null)
 })
+
+test('a bare animated-logo brief opens AI motion, questions about it do not', async () => {
+  const { videoStudioAction } = await import('./videoIntent.js')
+  for (const text of ['Logo z referencji w 3D: małe, lekko przechylone, z zaokrąglonymi krawędziami. Ciemne tło. Powoli obraca się w lewo i prawo. Pętla.',
+    'A 3D logo slowly spinning on a dark background, seamless loop'])
+    assert.equal(videoStudioAction(text, false)?.type, 'motion', text)
+  for (const text of ['Jak zrobić logo 3D, które się obraca?', 'How do I animate a logo in Blender?',
+    'Animacja logo w komponencie React', 'Popraw logo na stronie'])
+    assert.equal(videoStudioAction(text, false), null, text)
+})

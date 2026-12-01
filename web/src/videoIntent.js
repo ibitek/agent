@@ -33,6 +33,13 @@ export function videoStudioAction(message, studioOpen) {
   if (/^(?:(?:czy|can you|could you|please|prosze)\s+)*(?:mozesz\s+|potrafisz\s+)?(?:wygen\w*|wyger\w*|generuj\w*|zrob\w*|stworz\w*|zaprojektuj\w*|animuj\w*|generate|make|create|design|animate)\b.{0,60}\b(?:motion|animacj\w*|animation|animowan\w*|3d)\b/.test(plain) && !appWork) {
     return { type: 'motion', text }
   }
+  // A bare description of an animated 3D/logo shot ("Logo w 3D … obraca się … pętla") is a motion brief, not a question.
+  if (!appWork && !/^(?:jak|how|what|why|co|dlaczego|ile|which|ktor\w*)\b/.test(plain) &&
+      !/\b(?:blender|after effects|premiere|davinci)\b/.test(plain) &&
+      /\b(?:3d|logo\w*|motion)\b/.test(plain) &&
+      /\b(?:obraca\w*|obrot\w*|krec\w*|rotat\w*|rotuj\w*|spin\w*|petl\w*|loop\w*|animac\w*|animuj\w*|animat\w*|kolysz\w*|unosi\w*|float\w*)\b/.test(plain)) {
+    return { type: 'motion', text }
+  }
   if (!requestsVideoRender(text)) return null
   return { type: /\b(?:z kodu|kodem|with code|from code|using code)\b/.test(plain) ? 'motion' : 'scene', text }
 }
