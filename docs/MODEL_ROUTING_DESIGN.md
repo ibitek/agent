@@ -193,6 +193,100 @@ PUT  /api/routing                        tryb domyślny / nadpisania ról
 - Każde rozwiązanie roli jest liczone na żywo z katalogu: kandydat → czy istnieje → czy spełnia wymagania → trasa. Gdy żaden kandydat nie pasuje, wybierany jest najtańszy model spełniający wymagania, a UI pokazuje ostrzeżenie.
 - Prywatność: filtr dostawców. Katalog Vercela podaje dla każdego dostawcy `has_zdr` i `has_no_training`. Domyślnie wszystkie tryby wymagają `no_training`, a dla kodu prywatnego także ZDR, jeśli jest dostępne. OpenRouter dostaje `data_collection: deny` (już działa).
 
+## 9a. Karta modelu w UI (rozwijana)
+
+Każdy model na liście (i w panelu trybów) ma zwijaną kartę:
+
+```
+Kimi K2.7 Code                              Kod · 7,8/10 ⓘ     $0,95 / $4 za 1M
+▸ Najmocniejsza strona: poprawki w wielu plikach, narzędzia
+▸ Kontekst 256k · wyjście 32k · vision · reasoning
+▸ Trasa: Vercel AI Gateway (taniej o 9% niż OpenRouter)
+▸ Prywatność ⚠  Uczy się na danych: nie (wszyscy dopuszczeni dostawcy)
+                Przechowuje dane: część dostawców tak   [Dlaczego to ważne?]
+```
+
+- **Ocena x/10 dla roli** pochodzi wyłącznie z naszej oceny (sekcja 11): wynik zadań z danej roli, przeliczony na skalę 0–10 z jednym miejscem po przecinku. Do czasu oceny karta pokazuje „nie oceniono”, a nie wymyśloną liczbę. Przy ocenie podajemy datę i liczbę zadań.
+- **Najmocniejsza strona** to rola z najwyższą oceną plus 1–2 tagi z katalogu (np. „długi kontekst”, „wideo”). Opis z katalogu jest dostępny po rozwinięciu.
+- **Prywatność** liczona z danych dostawców: Vercel podaje `has_zdr` (zero retencji) i `has_no_training` per dostawca, OpenRouter ma politykę danych per dostawca, a my wysyłamy `data_collection: deny`. Pokazujemy stan **dla dostawców, przez których faktycznie pójdzie zapytanie** po filtrze, a nie dla wszystkich.
+- Znaczniki: ✓ brak trenowania i zero retencji · ⚠ brak trenowania, ale dostawca może przechowywać dane (np. do kontroli nadużyć) · ⛔ dostawca może trenować na danych. Modele ⛔ są domyślnie ukryte w trybach dla kodu.
+- **„Dlaczego to ważne?”** rozwija krótki tekst:
+  > Twoje polecenia, pliki i kod są wysyłane do firmy, która uruchamia model. Jeśli dostawca **uczy model na danych**, fragmenty Twojego kodu, kluczy lub danych klientów mogą trafić do przyszłych wersji modelu i zostać odtworzone innym użytkownikom. Jeśli dostawca **przechowuje dane**, nawet bez trenowania, kopia leży na cudzych serwerach przez określony czas i może wyciec, zostać udostępniona na żądanie prawne albo przejrzana przez pracowników. Nie wysyłaj sekretów (klucze, hasła, dane osobowe) do żadnego modelu. Kaelia blokuje znane pliki z sekretami, ale nie rozpozna każdego klucza wklejonego w kod. Kraj siedziby dostawcy decyduje, jakie prawo go obowiązuje.
+- Domyślna polityka: przy kodzie **wymagany brak trenowania**, zero retencji preferowane (wybierane, gdy jest dostępne w tej samej cenie lub do +10%). Właściciel może zaostrzyć do „tylko ZDR”.
+
+## 9b. Budżety i twarde limity systemowe
+
+Domyślne budżety (USD, cena serwisu, edytowalne per wiadomość/zadanie):
+
+| Rodzaj | Domyślny budżet |
+| --- | --- |
+| Rozmowa / zwykłe polecenie | 1 |
+| Zadanie agentowe (kod, budowanie, długie) | 5 |
+| Multimodalne (obraz, wideo) | bez budżetu na zadanie; przed startem pokazywana wycena, obowiązują limity systemowe |
+
+Twarde limity systemowe (nie do obejścia z UI, zmiana tylko przez zmienne środowiska):
+
+| Limit | Wartość startowa | Po co |
+| --- | --- | --- |
+| Dzienny limit wydatków całego konta | 25 USD (`SYNVIO_DAILY_SPEND_CAP_USD`) | ochrona przed błędem pętli lub wyciekiem sesji |
+| Maks. koszt jednego zadania multimodalnego | 15 USD | wideo bez budżetu nie może wyczyścić konta |
+| Maks. kroków zadania / podagenta | 40 / 8 | pętle |
+| Maks. czas zadania | obecny limit funkcji + checkpoint i wznowienie | |
+| Maks. wyjście jednego wywołania | wg roli: router 300, chat 4k, coder 16k, planner 8k tokenów | długie „rozgadane” odpowiedzi |
+| Głębokość delegacji / równoległe podagenty | 1 / 3 | lawina wywołań |
+| Pojedynczy krok droższy niż 0,50 USD | wymaga potwierdzenia w trybie Maksymalnym | świadoma zgoda |
+
+Rezerwacja przed wywołaniem i zapis rzeczywistego kosztu działają już dziś (`metering.py`). Dzienny limit sumuje rezerwacje i koszty ze wszystkich zadań w Redis.
+
+## 9c. System oszczędzania tokenów
+
+Zasada: model dostaje **najmniej kontekstu, który wystarczy do następnego kroku**, i nigdy nie dostaje dwa razy tego samego.
+
+1. **Mapa repozytorium zamiast czytania plików.** Kompaktowa lista plików i symboli (klasy, funkcje, eksporty, sygnatury) budowana parserem składni (tree-sitter) i aktualizowana po każdej zmianie. Model czyta konkretne zakresy linii, a nie całe pliki.
+2. **Pamięć odczytów.** Każdy odczyt pliku jest zapisywany w wątku z hashem treści. Ponowna prośba o niezmieniony plik lub zakres zwraca „bez zmian od kroku N (element X)”, bez treści. Po zmianie pliku model dostaje diff, a nie cały plik.
+3. **Wyszukiwanie zamiast przeglądania:** narzędzie `search` (ripgrep) z limitem wyników i kontekstem ±3 linie.
+4. **Edycje jako łatki:** dokładne fragmenty zastąp/wstaw (istniejące `patch`/`batch` w `web_builder.py`) i `edit_safety.py` przeciw przepisywaniu całych plików. Model nigdy nie odsyła całego pliku przy małej zmianie.
+5. **Przycinanie wyników narzędzi:** testy, logi i build są przycinane do początku i końca oraz linii z błędami. Pełny wynik zostaje jako element do `recall`.
+6. **Plan najpierw:** orkiestrator zapisuje plan (kroki, pliki do zmiany, kryterium ukończenia) jako element wątku. Każdy krok wykonuje `coder` tylko z kontekstem tego kroku. Zmiana planu zastępuje stary plan, a nie dokleja kolejny.
+7. **Cache promptów:** stały prefiks (prompt roli, narzędzia, pamięć projektu, mapa repo) na początku. Modele z `implicit-caching` korzystają same, a przy modelach z jawnym cache (Claude) znacznik cache jest ustawiany, gdy prefiks będzie użyty co najmniej 2 razy. Cache read kosztuje zwykle 10% ceny wejścia.
+8. **Tani najpierw, eskalacja przy porażce:** proste kroki (zmiana nazwy, drobna poprawka CSS) dostają tańszy model z trybu. Eskalacja następuje po nieudanej walidacji (testy, build, reviewer) i liczy się w `LoopGuard`.
+9. **Reasoning effort:** `low` domyślnie, `high` tylko dla `planner` przy złożoności `high`.
+10. **Cache wyników:** klasyfikacja tej samej wiadomości oraz wynik researchu dla tego samego zapytania (24 h) nie są liczone ponownie.
+11. **Oszczędne prompty:** krótkie, z regułami „nie powtarzaj polecenia”, „nie cytuj plików, które już widzisz”, „odpowiadaj łatkami”, „jeśli brakuje informacji, zadaj jedno pytanie zamiast zgadywać”. Streszczenia wewnętrzne po angielsku.
+12. **Kompaktowanie kontekstu** (sekcja 8.3) i limity roboczego kontekstu na tryb.
+
+UI pokazuje efekt: przy zadaniu „oszczędzono ~X tokenów (cache, pamięć odczytów)”, liczone z danych dostawcy o cache i z pominiętych odczytów.
+
+## 9d. Ochrona przed pętlami (rozszerzenie `LoopGuard`)
+
+Dziś `LoopGuard` działa tylko w wykonawcy web/app/source. Plan:
+
+- Jeden mechanizm dla wszystkich wykonawców i podagentów, zapisywany w checkpointach (jak teraz).
+- Wykrywane sygnały:
+  - identyczne wywołanie narzędzia (hash nazwy i argumentów);
+  - ten sam plik czytany po raz trzeci bez zmian;
+  - ten sam błąd walidacji;
+  - brak postępu: N kroków bez zmiany plików, nowych faktów ani zamknięcia punktu planu;
+  - koszt rośnie szybciej niż postęp planu.
+- Reakcje stopniowane (jak dziś): podpowiedź zmiany podejścia (3.) → zmiana modelu w ramach trybu (eskalacja) → twarde zatrzymanie (6.) z wynikiem częściowym i opisem problemu dla użytkownika.
+- Podagent nie może zlecić tego samego briefu dwa razy. Ten sam brief zwraca wynik z cache.
+
+## 9e. Istniejące narzędzia i biblioteki do wykorzystania
+
+Do sprawdzenia licencji i wersji przed dodaniem (żadna nie jest jeszcze w `requirements.txt`):
+
+| Potrzeba | Kandydat | Uwagi |
+| --- | --- | --- |
+| Mapa repo / symbole | `tree-sitter` + gotowy pakiet gramatyk | podejście podobne do „repo map” z Aidera |
+| Wyszukiwanie w kodzie | `ripgrep` (binarka w obrazie sandboxa) | szybkie, limit wyników |
+| Szacowanie tokenów | `tiktoken` dla modeli OpenAI; dla innych przybliżenie bajtowe | prawdą jest zawsze `usage` dostawcy |
+| Diff / łatki | `difflib` (stdlib) + obecny format patch | bez nowej zależności |
+| Narzędzia zewnętrzne | serwery MCP: filesystem, git, fetch, GitHub | klient MCP z OpenJarvis już jest (`docs_mcp.py`) |
+| Skille | format folder + `SKILL.md` | zgodny z istniejącymi skillami Claude |
+| Przeglądarka | Playwright (już w obrazie) | bez zmian |
+
+Nie dodajemy LiteLLM ani podobnych bram: własny router już pokrywa trasy, a kolejna warstwa utrudniłaby rozliczanie kosztów.
+
 ## 10. Luki w obecnym kodzie (do zrobienia przed trybami)
 
 1. **`varies_by_provider` jest odrzucany.** Z listy wypadają m.in. Kimi K3.1 Pro, Kimi K3, DeepSeek V4 Flash/Pro, GPT-5.6 Sol. Rozwiązanie: pobierać endpointy dostawców danego modelu, rezerwować budżet po najwyższej cenie spośród dopuszczonych dostawców (po filtrze prywatności) i zapisywać koszt rzeczywisty.
@@ -208,17 +302,21 @@ Zestaw 20–30 naszych typowych zadań (rozmowa PL, poprawka kodu, nowa strona, 
 
 ## 12. Etapy
 
-1. Karta modelu z możliwościami + obsługa `varies_by_provider` + filtr prywatności (luki 1, 2, 5).
-2. `routing_profiles.json`, rozwiązywanie ról, `GET/PUT /api/routing`, wybór trybu w UI jako zwykły przełącznik (3 tryby + ręczny model).
-3. Klasyfikator (reguły + `router`) i zapis decyzji w zdarzeniach.
-4. Model wątku, składanie kontekstu, licznik i panel kontekstu, kompaktowanie przez `context_keeper`, `recall`.
-5. `RoutedEngine` z narzędziami/streamingiem/obrazami (luka 3) i rozszerzony metering (luka 4).
-6. `delegate` + podagent `researcher`, potem `reviewer`.
-7. Ocena modeli (sekcja 11) i zatwierdzenie domyślnych przypisań.
+1. Karta modelu z możliwościami i prywatnością dostawców, obsługa `varies_by_provider`, filtr prywatności, warianty batch/fast (luki 1, 2, 5) + rozwijana karta w UI (9a).
+2. Dzienny limit wydatków, domyślne budżety 1 / 5 / multimodalne, limity wyjścia na rolę (9b).
+3. `routing_profiles.json`, rozwiązywanie ról, `GET/PUT /api/routing`, przełącznik trybu w UI (3 tryby + ręczny model).
+4. Klasyfikator (reguły + `router`) i zapis decyzji w zdarzeniach.
+5. Model wątku, składanie kontekstu, pamięć odczytów, przycinanie wyników narzędzi, licznik i panel kontekstu, kompaktowanie, `recall` (8, 9c pkt 2, 5, 12).
+6. `RoutedEngine` z narzędziami/streamingiem/obrazami i rozszerzony metering (luki 3, 4); `LoopGuard` dla wszystkich wykonawców (9d).
+7. Mapa repo (tree-sitter), `search` (ripgrep), cache promptów, plan-najpierw (9c pkt 1, 3, 6, 7).
+8. `delegate` + podagent `researcher`, potem `reviewer`.
+9. Ocena modeli (sekcja 11) → oceny x/10 na kartach i zatwierdzenie domyślnych przypisań.
 
-## 13. Pytania do właściciela
+## 13. Decyzje właściciela (2026-12-01)
 
-1. Czy „Fibre” to Claude Fable?
-2. Czy tryb Oszczędny może używać dostawców bez ZDR (z `no_training`), czy wymagamy ZDR wszędzie przy kodzie?
-3. Domyślne budżety na wiadomość/zadanie dla każdego trybu?
-4. Czy Maksymalny ma pytać o potwierdzenie, gdy szacunek kroku przekracza np. 0,50 USD?
+1. „Fibre” = **Claude Fable** (5.2).
+2. Kod: na karcie modelu rozwijana specyfikacja z oceną x/10, najmocniejszą stroną, informacją o trenowaniu i przechowywaniu danych oraz ostrzeżeniem z wyjaśnieniem ryzyka (9a). Domyślnie wymagany brak trenowania, ZDR preferowane.
+3. Budżety: 1 USD zwykłe, 5 USD agentowe, multimodalne bez budżetu na zadanie, ale z twardymi limitami systemowymi (9b). Wartości limitów systemowych to propozycja do korekty.
+4. Wymagane: oszczędne prompty, istniejące biblioteki i narzędzia, ochrona przed pętlami, brak wielokrotnego czytania kodu, upraszczanie kontekstu (9c–9e).
+
+Otwarte: wysokość dziennego limitu konta (propozycja 25 USD) i maks. kosztu jednego zadania multimodalnego (propozycja 15 USD).
