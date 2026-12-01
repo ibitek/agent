@@ -23,7 +23,7 @@ import RunStatus from './RunStatus.jsx'
 import ComposerSpend from './ComposerSpend.jsx'
 import { budgetFields, providerBudget, readSpendCap } from './spendCap.js'
 import { ProjectPreview, TaskView } from './WorkDetails.jsx'
-import { EnvironmentPanel, LoginPanel } from './AuthPanels.jsx'
+import { EnvironmentPanel } from './AuthPanels.jsx'
 import { LiveProgress, MessageBody, UsageLine, WorkCard } from './ChatBits.jsx'
 const uuid=()=>crypto.randomUUID().replaceAll('-','')
 
@@ -70,6 +70,7 @@ export default function ChatApp(){
   },[pendingRequest])
   const activeTask=tasks.find(task=>task.id===selected),events=eventState.taskId===selected?eventState.items:[]
   useEffect(()=>{if(session && !session.authenticated)setStudioDrafts({})},[session?.authenticated])
+  useEffect(()=>{if(session&&!session.authenticated)location.replace('/login?next='+encodeURIComponent(location.pathname+location.search))},[session?.authenticated]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{let cancelled=false;getJSON('/api/session').then(value=>{if(!cancelled)setSession(value)}).catch(cause=>{if(!cancelled)setError(cause.message)});const expired=()=>setSession(value=>({...value,authenticated:false}));window.addEventListener('synvio-session-expired',expired);return ()=>{cancelled=true;window.removeEventListener('synvio-session-expired',expired)}},[])
   const refresh=useCallback(async()=>{const [chats,work,saved]=await Promise.all([getJSON('/api/conversations'),getJSON('/api/tasks'),getJSON('/api/projects')]);setHistory(chats.items);setProjects(saved.items);setTasks(previous=>mergeTasks(previous,work.items))},[])
   const open=useCallback(async value=>{if(videoDirty.current){setError('Save the storyboard before switching conversations.');return;}if(dirtyFiles.current){setError('Save or discard your file edits before changing projects.');return;}const request=++loadNumber.current;setOpening(true);setError('');setMobile(false);setCollapsed(true);try{const data=await getJSON(`/api/conversations/${value}`);if(request!==loadNumber.current)return;setConversationId(value);setMountedVideoBoard(null);setVideoTransfer(null);setVideoModelRequest(null);setMotionTransfer(null);setVideoNotice('');setMessages(data.messages);setSelected(data.last_task_id||null);setDetails(true);setTab('preview');window.history.replaceState(null,'',`?conversation=${value}`)}catch(cause){if(request===loadNumber.current)setError(cause.message)}finally{if(request===loadNumber.current)setOpening(false)}},[])
@@ -348,7 +349,8 @@ export default function ChatApp(){
   },[placeTabLight])
   useLayoutEffect(placeTabLight)
   if(!session)return <main className="login-page"><div className="login-card"><div className="brand-mark"><KaeliaMark size={34}/></div><h1>Kaelia</h1><p role="status">{error||'Connecting to your workspace…'}</p></div></main>
-  if(!session.authenticated)return <LoginPanel session={session} onLogin={setSession}/>
+  // Signing in happens on the public site; it sends people back here afterwards.
+  if(!session.authenticated)return null
   const legacy=tasks.filter(task=>!history.some(chat=>chat.last_task_id===task.id)).slice(0,8)
   const threadRuns=activeTask?tasks.filter(task=>(task.thread_id||task.id)===(activeTask.thread_id||activeTask.id)).sort((a,b)=>a.created_at-b.created_at):[]
   return <div className={`app-shell unified-shell builder-layout ${tab==='video'||tab==='motion'?'video-workspace':''} ${focusPreview?'preview-focused':''} ${mobile?'sidebar-is-open':''} ${collapsed?'sidebar-collapsed':''}`}>

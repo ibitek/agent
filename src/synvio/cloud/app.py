@@ -37,6 +37,7 @@ from .video_studio import router as video_studio_router
 from .video_render import router as video_render_router
 from .runs.api import router as runs_router
 from .dev_environment import router as developer_environment_router
+from .public_site import router as public_site_router
 from .common import JOB_SECONDS, PROJECT, estimate, greeting, limits, local_reply, model_catalog, public_error, resolve_model, safe_path
 from .store import StorageUnavailable, Store, ready as storage_ready
 from .setup import prepare as prepare_sandbox, saved_snapshot
@@ -46,6 +47,7 @@ from .setup import prepare as prepare_sandbox, saved_snapshot
 os.environ.setdefault("OPENJARVIS_HOME", str(Path(tempfile.gettempdir()) / "synvio-sdk"))
 
 app = FastAPI(title="Kaelia API", docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(public_site_router)
 app.include_router(editor_router)
 app.include_router(developer_environment_router)
 app.include_router(assistant_router)
@@ -106,7 +108,7 @@ async def session_guard(request, call_next):
     try:
         proxy_request = request.method == "POST" and re.fullmatch(r"/api/codex-proxy/[a-f0-9]{32}/responses", request.url.path)
         render_reference = request.method in {"GET", "HEAD"} and re.fullmatch(r"/api/video-input/[a-f0-9]{48}", request.url.path)
-        if not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config"}:
+        if not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config", "/api/waitlist", "/api/legal/versions"}:
             auth.require(request)
         response = await call_next(request)
     except HTTPException as exc:

@@ -1,0 +1,12 @@
+// The signed-in workspace and its styles, loaded only under /app so the public site stays light.
+import './styles.css'
+import './results.css'
+import './chat.css'
+import './studio.css'
+import './builder.css'
+import './workspace.css'
+import './live.css'
+import './kaelia-workspace.css'
+import './search.css'
+import './kaelia-identity.css'
+export { default } from './ChatApp.jsx'
