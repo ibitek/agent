@@ -138,6 +138,13 @@ class MeteredEngine:
     def __getattr__(self, name):
         return getattr(self.engine, name)
 
+    def absorb(self, other):
+        """Bill a helper meter's calls (e.g. a research subagent's) into this run's record."""
+        self.spent += other.spent
+        self.reserved_unknown += other.reserved_unknown
+        self.calls.extend({**call, "sequence": len(self.calls) + index + 1, "subagent": True} for index, call in enumerate(other.calls))
+        self.persist({"event": "model_cost", **self.summary()})
+
     def allow_model(self, model):
         """A helper model (e.g. the context keeper) billed under the same budget at its own rates."""
         if model not in RATES:

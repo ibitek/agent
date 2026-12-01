@@ -47,7 +47,15 @@ MEMORY_TOOLS = [
     _fn("save_memory", "Save one durable fact about this project for future runs: stack, conventions, decisions, the owner's preferences. "
         "Not for progress notes or temporary details.", {"note": {"type": "string"}}, ["note"]),
 ]
-NAMES = {tool["function"]["name"] for tool in TOOLS + SANDBOX_TOOLS + MEMORY_TOOLS}
+DELEGATE_TOOLS = [
+    _fn("delegate", "Hand a focused job to a subagent with a short brief (it does not see this conversation and has no tools). "
+        "reviewer: checks your diff against the request before you finish — use it for multi-file or tricky changes. "
+        "vision: inspects screenshots (after check_project) or the task's reference images and answers your question. "
+        "researcher: one web search with cited sources, for facts or current docs you do not know. At most 6 per run.",
+        {"role": {"type": "string", "enum": ["reviewer", "vision", "researcher"]}, "goal": {"type": "string"},
+         "context": {"type": "string"}, "images": {"type": "string", "enum": ["screenshots", "reference", "none"]}}, ["role", "goal"]),
+]
+NAMES = {tool["function"]["name"] for tool in TOOLS + SANDBOX_TOOLS + MEMORY_TOOLS + DELEGATE_TOOLS}
 
 
 def digest(text):
@@ -120,7 +128,7 @@ def as_action(name, args):
 
 def run_tool(name, args, files, *, request, application, source_only, cache, step):
     """Returns (files, changed paths, output text, live events)."""
-    if name not in NAMES or name in {"finish", "run_command", "check_project", "recall", "save_memory"}:
+    if name not in NAMES or name in {"finish", "run_command", "check_project", "recall", "save_memory", "delegate"}:
         raise ValueError(f"Unknown tool {name}.")
     if name == "search":
         result = search(files, str(args.get("pattern", "")), str(args.get("path_prefix") or ""))

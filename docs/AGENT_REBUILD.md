@@ -44,10 +44,13 @@ Jeden rdzeń agenta, niezależny od dostawcy: każdy model z Vercel AI Gateway /
 - **Pamięć projektu** (`agent/memory.py`): do 6000 znaków na projekt (lub wątek), w prompcie systemowym każdego przebiegu; agent dopisuje trwałe fakty narzędziem `save_memory` (bez duplikatów, najstarsze notatki agenta wypadają pierwsze); edytor w Modes & limits → Project memory; API `GET/PUT /api/projects/{id}/memory`.
 - Nie zrobiono: panel kontekstu z przypinaniem elementów (wymaga modelu wątku w UI), jawne znaczniki cache promptów dla Claude (prefiks jest stabilny, więc działa cache niejawny tam, gdzie dostawca go ma).
 
-## Etap D — podagenci
+## Etap D — podagenci (zrobione)
 
-- Narzędzie `delegate(role, brief, budget)`: `researcher` (wyszukiwanie z cytatami), `reviewer` (sprawdza diff względem polecenia), `vision`.
-- Brief zamiast historii, wynik w stałym JSON, wydzielony budżet, głębokość 1, do 3 równolegle.
+- Narzędzie `delegate(role, goal, context, images)` (`agent/subagents.py`): podagent dostaje brief (cel + krótki kontekst), nie widzi historii, nie ma narzędzi (głębokość 1); najwyżej 6 zleceń na przebieg.
+- `reviewer` (model z roli `reviewer`): diff względem stanu wyjściowego + polecenie → `{"verdict", "issues":[{file, problem, fix}], "summary"}`.
+- `vision` (model z roli `vision`): zrzuty z ostatniego `check_project` albo obrazy referencyjne zadania → obserwacje, problemy, odpowiedź. Pozwala modelom bez obrazów (np. Kimi K2.7 Code) ocenić wygląd.
+- `researcher`: jedno wyszukiwanie w sieci (istniejący silnik web research, `gpt-4o-mini` przez OpenAI lub gateway) z cytowanymi źródłami, z wycinkiem budżetu (do 25% pozostałego, max 0,05 USD kosztu dostawcy).
+- Koszt podagentów jest w tym samym rekordzie kosztów zadania (`allow_model`, `absorb`), widoczny w Live jako `delegate <rola>`.
 
 ## Etap E — przejście i porządki
 
