@@ -281,6 +281,31 @@ def audit(agent_id: str):
     return {"entries": [json.loads(row) for row in rows]}
 
 
+class StaffMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    author: str = Field(default="Team", max_length=60)
+    resume_agent: bool = False  # give the conversation back to the agent after this message
+
+
+def _staff_message(store, agent_id, conversation_id, body):
+    conversation = runtime.load(store, conversation_id)
+    if not conversation or conversation["agent_id"] != agent_id:
+        raise HTTPException(404, "Conversation not found.")
+    conversation["messages"].append({"role": "assistant", "content": f"(Message from {body.author}, a person on the team) {body.text}"})
+    runtime._event(conversation, "message", role="staff", author=body.author, text=body.text)
+    if body.resume_agent:
+        conversation["status"] = "open"
+    runtime.save(store, conversation)
+    return runtime.public_view(conversation)
+
+
+@owner.post("/{agent_id}/conversations/{conversation_id}/messages")
+def owner_message(agent_id: str, conversation_id: str, body: StaffMessage):
+    store = _store()
+    _record(store, agent_id)
+    return _staff_message(store, agent_id, conversation_id, body)
+
+
 @owner.post("/{agent_id}/conversations/{conversation_id}/decide")
 async def owner_decide(agent_id: str, conversation_id: str, body: Decision):
     store = _store()
@@ -541,6 +566,16 @@ async def confirm(conversation_id: str, body: Confirm, request: Request):
             store = _store()
             return _decide(store, _record(store, agent_id), conversation_id, body.pending_id, body.accept, "visitor")
     return await asyncio.to_thread(work)
+
+
+@public.post("/conversations/{conversation_id}/staff-messages")
+def server_staff_message(conversation_id: str, body: StaffMessage, request: Request):
+    """The site's helpdesk (e.g. Synvio Workspace) replies in the widget after a handoff."""
+    server = _server_route(request)
+    if not server:
+        raise HTTPException(401, "Staff messages need the agent's server key.")
+    with _in_workspace(server[0]):
+        return _staff_message(_store(), server[1], conversation_id, body)
 
 
 @public.post("/approvals")

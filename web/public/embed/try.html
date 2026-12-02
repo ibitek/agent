@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Try your Kaelia site agent</title>
+<style>
+  body { margin: 0; font: 16px/1.55 ui-sans-serif, system-ui, sans-serif; color: #1c1c1c; background: #f4f2ee; }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 24px; }
+  h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 8px; }
+  p { color: #4a4a4a; }
+  code { background: #e9e6df; padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+  .box { margin-top: 28px; padding: 20px; border-radius: 16px; background: #fff; border: 1px solid #e3dfd6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test page for your site agent</h1>
+  <p>This page stands in for your website. The chat button in the corner is the same widget your visitors will see.
+     Conversations here are real: they use your models and budgets, and actions call your API.</p>
+  <div class="box">
+    <p>To add the agent to your site, paste the embed code from <b>Settings → Site agents</b> before <code>&lt;/body&gt;</code>
+       and add your site's address to <b>Allowed sites</b>.</p>
+  </div>
+</main>
+<script>
+  (function () {
+    var agent = new URLSearchParams(location.search).get('agent') || ''
+    if (!/^kpk_[A-Za-z0-9_-]{16,40}$/.test(agent)) { document.querySelector('main').insertAdjacentHTML('beforeend', '<p>Open this page from Settings → Site agents → Try it.</p>'); return }
+    var tag = document.createElement('script')
+    tag.src = '/embed/kaelia-agent.js'
+    tag.setAttribute('data-agent', agent)
+    tag.setAttribute('data-open', 'true')
+    document.body.appendChild(tag)
+  })()
+</script>
+</body>
+</html>

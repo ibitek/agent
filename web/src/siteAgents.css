@@ -1,0 +1,47 @@
+/* Settings > Site agents. Builds on agentSettings.css and the workspace tokens. */
+.site-agent-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.site-agent-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; font: 600 14px var(--body); text-align: left; }
+.site-agent-chip small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.site-agent-chip.is-on { border-color: var(--kaelia); background: color-mix(in srgb, var(--kaelia) 9%, var(--surface)); }
+.site-agent-chip.add { flex-direction: row; align-items: center; gap: 6px; border-style: dashed; }
+.site-agent-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.site-grid label, .site-wide { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--soft); }
+.site-grid small, .site-wide small { color: var(--muted); font-weight: 500; display: flex; gap: 8px; align-items: center; }
+.site-agents input:not([type=checkbox]):not([type=color]), .site-agents textarea { padding: 9px 11px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: 500 13px var(--body); }
+.site-agents textarea { resize: vertical; }
+.site-checks { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--soft); }
+.site-checks label { display: flex; gap: 6px; align-items: center; }
+.site-checks input { accent-color: var(--kaelia); }
+.site-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.site-action { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.site-action strong { font: 600 13px ui-monospace, monospace; }
+.site-action small { color: var(--muted); font-size: 12px; }
+.site-policy { align-self: flex-start; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--soft); }
+.site-policy.confirm { color: var(--kaelia); }
+.site-policy.approve { color: var(--warn, #9a6700); }
+.site-policy.never { color: var(--muted); }
+.site-json { width: 100%; margin-top: 8px; font: 500 12.5px/1.5 ui-monospace, monospace !important; }
+.site-agents details summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--soft); }
+.site-secret { display: grid; grid-template-columns: minmax(120px, auto) auto 1fr auto; gap: 10px; align-items: center; }
+.site-secret code { font-size: 13px; }
+.site-secret .ok { color: var(--ok); font-size: 12px; font-weight: 700; }
+.site-secret .missing { color: var(--danger); font-size: 12px; font-weight: 700; }
+.site-snippet { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); overflow-x: auto; }
+.site-snippet code { flex: 1; font-size: 12.5px; white-space: nowrap; }
+.site-snippet small { color: var(--muted); font-weight: 700; min-width: 110px; }
+.site-approval { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.site-approval div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.site-approval small { color: var(--muted); font-size: 12px; }
+.site-conversations { display: flex; flex-direction: column; gap: 6px; }
+.site-conversations button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; font: 500 13px var(--body); text-align: left; }
+.site-conversations button.is-on { border-color: var(--kaelia); }
+.site-conversations small { color: var(--muted); font-size: 12px; }
+.site-transcript { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--surface-2); max-height: 360px; overflow-y: auto; }
+.site-line { margin: 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.site-line b { margin-right: 6px; }
+.site-line.note { color: var(--muted); font-size: 12px; }
+.site-reply { display: flex; gap: 8px; margin-top: 6px; }
+.site-reply input { flex: 1; }
+.site-keys { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; border: 1px solid var(--kaelia); background: var(--panel); box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+.site-keys h4 { margin: 0; display: flex; gap: 8px; align-items: center; font: 700 15px var(--display); }

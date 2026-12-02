@@ -59,6 +59,19 @@
           "value": "public, max-age=86400"
         }
       ]
+    },
+    {
+      "source": "/embed/kaelia-agent.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
     }
   ]
 }

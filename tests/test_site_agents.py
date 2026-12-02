@@ -296,3 +296,21 @@ def test_conversation_tokens_cannot_be_forged(monkeypatch):
     assert vault.decrypt(sealed, "secret:a:B") == "value"
     with pytest.raises(Exception):
         vault.decrypt(sealed, "secret:other:B")  # a sealed secret cannot be moved to another agent
+
+
+def test_the_team_replies_in_the_widget_after_a_handoff(client, site):
+    agent, keys = setup_agent(client)
+    started = start(client, agent, keys).json()
+    site.script = [{"tool": "handoff_to_human", "args": {"summary": "needs a person"}}, "A person will reply."]
+    say(client, started, "human please")
+    reply = client.post(f"/api/embed/v1/conversations/{started['conversation_id']}/staff-messages",
+                        headers={"Authorization": "Bearer " + keys["server_key"]}, json={"text": "Hi, Ana here.", "author": "Ana"})
+    assert reply.status_code == 200 and reply.json()["events"][-1] == {**reply.json()["events"][-1], "role": "staff", "text": "Hi, Ana here."}
+    polled = client.get(f"/api/embed/v1/conversations/{started['conversation_id']}?after=0",
+                        headers={"Authorization": "Bearer " + started["token"]}).json()
+    assert polled["events"][-1]["author"] == "Ana"
+
+
+def test_the_model_is_told_about_limits_so_it_does_not_promise_too_much():
+    description = Agent.model_validate(TEMPLATE).action("refund").tool()["function"]["description"]
+    assert "above 50, a staff member must approve" in description and "above 500 is not allowed" in description

@@ -137,6 +137,11 @@ class Action(BaseModel):
             note += " The person is asked to confirm before it runs."
         elif self.policy == "approve":
             note += " A staff member approves it before it runs."
+        if self.limit:
+            if self.limit.auto_max is not None:
+                note += f" If {self.limit.field} is above {self.limit.auto_max:g}, a staff member must approve it first."
+            if self.limit.max is not None:
+                note += f" {self.limit.field} above {self.limit.max:g} is not allowed."
         return {"type": "function", "function": {"name": self.name, "description": f"{self.description} {note}",
                                                  "parameters": {"type": "object", "properties": properties,
                                                                 "required": self.required, "additionalProperties": False}}}

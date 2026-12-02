@@ -35,6 +35,7 @@ W **Settings → Environment Variables** dodaj dla środowiska Production:
 | --- | --- |
 | `SYNVIO_PASSWORD` | Nowe, unikalne losowe hasło, co najmniej 20 znaków |
 | `SYNVIO_SESSION_SECRET` | Inny losowy sekret, co najmniej 32 znaki |
+| `KAELIA_VAULT_KEY` | Agenci stron: szyfrowanie sekretów akcji i podpis tokenów rozmów, co najmniej 32 losowe znaki ([docs/SITE_AGENTS.md](docs/SITE_AGENTS.md)) |
 | `OPENAI_API_KEY` | Twój klucz OpenAI |
 | `SYNVIO_ENABLE_TASKS` | `1`, jeśli chcesz uruchamiać zadania i przygotować środowisko testów |
 | `SYNVIO_DAILY_REQUEST_LIMIT` | Opcjonalny limit administratora. Pozostaw nieustawiony, aby go wyłączyć. |
