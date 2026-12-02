@@ -30,10 +30,10 @@ export default function Site({ path }) {
   const legal = path.match(/^\/legal\/([a-z-]+)\/?$/)
   useEffect(() => { document.title = legal ? `${DOCUMENTS[legal[1]]?.title || 'Legal'} — Kaelia` : TITLES[path] || 'Kaelia' }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    // Old workspace links (/?conversation=...) and signed-in visitors of the home page go to the workspace.
+    // Old workspace links (/?conversation=...) go to the workspace. Signed-in visitors stay on the home page: its header offers Open workspace.
     const query = new URLSearchParams(location.search)
-    if (path === '/' && (query.has('conversation') || session?.authenticated)) location.replace('/app' + location.search)
-  }, [path, session])
+    if (path === '/' && query.has('conversation')) location.replace('/app' + location.search)
+  }, [path])
   let page
   if (path === '/') page = <Landing session={session}/>
   else if (path === '/pricing') page = <Pricing/>

@@ -73,5 +73,29 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "app.usekaelia.xyz"
+        }
+      ],
+      "destination": "https://usekaelia.xyz/app",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "app.usekaelia.xyz"
+        }
+      ],
+      "destination": "https://usekaelia.xyz/:path*",
+      "permanent": false
+    }
   ]
 }

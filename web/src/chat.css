@@ -6,7 +6,7 @@
 .unified-shell .side-label>span{color:#666d78}.unified-shell .history-item{align-items:center;gap:10px;padding:11px 10px;transition:background .18s,border-color .18s,transform .18s}
 .unified-shell .history-item>svg{flex-shrink:0;color:#7e8798}.unified-shell .history-item:hover{transform:translateX(2px);background:#1d2027}.unified-shell .history-item.selected{background:#202936;border-color:#34495f}
 .unified-shell .new-task{padding:12px;border-color:#343b47;background:linear-gradient(125deg,#222a36,#1a1e26);box-shadow:0 5px 18px #0001}
-.environment-link{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:13px 7px;color:var(--muted);font-size:12px;cursor:pointer}.environment-link:hover{color:#d6e7ff}
+.environment-link{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:13px 7px;color:var(--muted);font-size:12px;cursor:pointer}.environment-link:hover{color:#d6e7ff}.environment-link{padding:8px 7px}.environment-link:first-of-type{padding-top:12px}
 .chat-main{display:flex;flex-direction:column;height:100dvh;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 60% -20%,#19334b33,transparent 55%),#101114}
 .chat-main .topbar{height:68px;min-height:68px;padding:0 30px;border-bottom:1px solid #242731;background:#11131880;backdrop-filter:blur(16px)}
 .topbar-title{display:flex;align-items:center;gap:15px;font-family:Manrope,sans-serif;font-size:13px;letter-spacing:1.2px;font-weight:700}.topbar-subtitle{font:11px 'DM Sans',sans-serif;letter-spacing:0;font-weight:400;color:#747d8a}.top-actions{gap:12px}.mobile-menu{display:none}
