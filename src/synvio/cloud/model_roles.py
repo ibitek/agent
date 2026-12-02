@@ -29,6 +29,8 @@ ROLES = {
     "vision": {"label": "Images & screenshots", "hint": "Understands pictures, screenshots and PDFs.", "needs": ["json", "vision"]},
     "vision_video": {"label": "Video understanding", "hint": "Reads video input.", "needs": ["json", "video"]},
     "motion": {"label": "Motion & animation", "hint": "Writes animation code (2D canvas or 3D) for the Motion studio.", "needs": ["json"], "active": True},
+    "site_agent": {"label": "Site agents", "hint": "Kaelia agents embedded on websites and panels: talk to visitors and run approved actions.",
+                   "needs": ["json", "tools"], "active": True},
     "reviewer": {"label": "Reviewer", "hint": "Checks results before they are handed back.", "needs": ["json", "reasoning"]},
 }
 MODES = {

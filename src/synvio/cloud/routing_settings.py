@@ -106,14 +106,17 @@ def save(store, update):
         merged["roles"] = update["roles"] or {}
     clean = validate(merged)
     store.put_json(STORE_KIND, STORE_ID, clean, expiry=None)
-    _memo.update(at=time.monotonic(), value=clean)
+    from .store import current_workspace
+    _memo.update(at=time.monotonic(), value=clean, workspace=current_workspace())
     return clean
 
 
 def current():
     """Cached settings for hot paths (routing, metering)."""
-    if _memo["value"] is None or time.monotonic() - _memo["at"] > MEMO_SECONDS:
-        _memo.update(at=time.monotonic(), value=load())
+    from .store import current_workspace
+    workspace = current_workspace()  # settings are per workspace: never serve one workspace's cached copy to another
+    if _memo["value"] is None or time.monotonic() - _memo["at"] > MEMO_SECONDS or _memo.get("workspace") != workspace:
+        _memo.update(at=time.monotonic(), value=load(), workspace=workspace)
     return _memo["value"]
 
 

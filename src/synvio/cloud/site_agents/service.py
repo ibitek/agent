@@ -1,0 +1,558 @@
+"""HTTP API for site agents.
+
+Owner API (signed in to Kaelia, scoped to the workspace by the session):
+  GET/POST /api/site-agents, GET /api/site-agents/template, GET/PUT/DELETE /api/site-agents/{id}
+  POST /api/site-agents/{id}/keys            new server key, identity secret and webhook secret (shown once)
+  PUT/DELETE /api/site-agents/{id}/secrets/{NAME}   write-only secrets used in action headers
+  GET /api/site-agents/{id}/conversations[/{cid}], GET /api/site-agents/{id}/audit
+  GET /api/site-agents/approvals/pending, POST /api/site-agents/{id}/conversations/{cid}/decide
+
+Public embed API (no Kaelia session; CORS open, authorised per request):
+  GET  /api/embed/v1/agents/{public_key}         widget configuration (allowed origins only)
+  POST /api/embed/v1/conversations               start: public key + Origin (+ identity token), or server key + identity
+  GET  /api/embed/v1/conversations/{cid}         new events since ?after=
+  POST /api/embed/v1/conversations/{cid}/messages
+  POST /api/embed/v1/conversations/{cid}/confirm visitor confirms or declines a card
+  POST /api/embed/v1/approvals                   the site's server approves or declines (server key)
+"""
+import asyncio
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import time
+from contextlib import contextmanager
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field, ValidationError
+
+from . import identity as identities
+from . import runtime, vault
+from .spec import TEMPLATE, Agent, SECRET_NAME, validate
+
+owner = APIRouter(prefix="/api/site-agents")
+public = APIRouter(prefix="/api/embed/v1")
+
+KIND, INDEX = "site-agent", "site-agents"
+PUBLIC_INDEX, SERVER_INDEX = "site-agent-public", "site-agent-server"  # global: route public requests to a workspace
+APPROVALS = "site-agent-approvals"
+ID = re.compile(r"^[a-f0-9]{32}$")
+IMAGE = re.compile(r"^data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$")
+MAX_IMAGE = 2_000_000
+MAX_AGENTS = 50
+
+
+def _store():
+    from ..store import Store
+    return Store()
+
+
+# ---------------------------------------------------------------- records
+
+def _record(store, agent_id):
+    if not ID.fullmatch(agent_id or ""):
+        raise HTTPException(404, "Agent not found.")
+    record = store.get_json(KIND, agent_id)
+    if not record:
+        raise HTTPException(404, "Agent not found.")
+    return record
+
+
+def _save(store, record):
+    record["updated_at"] = time.time()
+    store.put_json(KIND, record["id"], record, expiry=None)
+    store.call("ZADD", store.key(INDEX), record["created_at"], record["id"])
+
+
+def _owner_view(record):
+    spec = record["spec"]
+    return {"id": record["id"], "public_key": record["public_key"], "spec": spec, "created_at": record["created_at"],
+            "updated_at": record["updated_at"], "keys_created_at": record.get("keys_created_at"),
+            "has_server_key": bool(record.get("server_key_hash")), "has_identity_secret": bool(record.get("identity_secret")),
+            "secrets": {name: name in record.get("secrets", {}) for name in Agent.model_validate(spec).secret_names()},
+            "extra_secrets": sorted(set(record.get("secrets", {})) - set(Agent.model_validate(spec).secret_names())),
+            "spent_today_usd": _customer_price(runtime.agent_spent_today(_store(), record["id"])),
+            "embed": embed_snippet(record)}
+
+
+def _customer_price(provider):
+    from ..pricing import text_budget_factor
+    from decimal import Decimal
+    return str((Decimal(str(provider)) * text_budget_factor()).quantize(Decimal("0.0001")))
+
+
+def embed_snippet(record):
+    return (f'<script src="https://app.usekaelia.xyz/embed/kaelia-agent.js" data-agent="{record["public_key"]}" async></script>')
+
+
+def _route(kind, value):
+    """(workspace, agent_id) for a public or server key."""
+    store = _store()  # global kinds work without a workspace
+    found = store.get_json(kind, value)
+    if not found:
+        return None
+    return found["w"], found["a"]
+
+
+@contextmanager
+def _in_workspace(workspace):
+    from ..store import reset_workspace, use_workspace
+    token = use_workspace(workspace)
+    try:
+        yield
+    finally:
+        reset_workspace(token)
+
+
+def _workspace():
+    from ..store import OWNER, current_workspace
+    return current_workspace() or OWNER
+
+
+# ---------------------------------------------------------------- owner API
+
+class Body(BaseModel):
+    spec: dict
+
+
+class SecretBody(BaseModel):
+    value: str = Field(min_length=1, max_length=4000)
+
+
+class Decision(BaseModel):
+    pending_id: str = Field(pattern=r"^[a-f0-9]{16}$")
+    approve: bool
+
+
+def _validated(raw):
+    try:
+        return validate(raw)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first.get("loc", ()))
+        raise HTTPException(422, f"{where}: {first.get('msg')}" if where else first.get("msg")) from None
+
+
+@owner.get("")
+def list_agents():
+    store = _store()
+    ids = store.call("ZREVRANGE", store.key(INDEX), 0, MAX_AGENTS - 1) or []
+    return {"agents": [_owner_view(record) for value in ids if (record := store.get_json(KIND, value))]}
+
+
+@owner.get("/template")
+def template():
+    return {"spec": TEMPLATE}
+
+
+@owner.post("")
+def create(body: Body):
+    store = _store()
+    if (store.call("ZCARD", store.key(INDEX)) or 0) >= MAX_AGENTS:
+        raise HTTPException(409, f"A workspace can have up to {MAX_AGENTS} agents.")
+    spec = _validated(body.spec)
+    now = time.time()
+    record = {"id": secrets.token_hex(16), "public_key": vault.new_public_key(), "spec": spec, "created_at": now,
+              "updated_at": now, "secrets": {}}
+    _save(store, record)
+    store.put_json(PUBLIC_INDEX, record["public_key"], {"w": _workspace(), "a": record["id"]}, expiry=None)
+    return _owner_view(record)
+
+
+@owner.get("/approvals/pending")
+def pending_approvals():
+    store = _store()
+    rows = []
+    for item in store.call("ZRANGE", store.key(APPROVALS), 0, 99) or []:
+        agent_id, conversation_id = item.split(":", 1)
+        conversation = runtime.load(store, conversation_id)
+        pending = (conversation or {}).get("pending")
+        if not pending or pending["kind"] != "approve":
+            store.call("ZREM", store.key(APPROVALS), item)
+            continue
+        rows.append({"agent_id": agent_id, "conversation_id": conversation_id, "pending": pending,
+                     "identity": conversation["identity"], "last_message": next((event.get("text") for event in reversed(conversation["events"])
+                                                                                 if event.get("role") == "user"), "")})
+    return {"approvals": rows}
+
+
+@owner.get("/{agent_id}")
+def get_agent(agent_id: str):
+    return _owner_view(_record(_store(), agent_id))
+
+
+@owner.put("/{agent_id}")
+def update(agent_id: str, body: Body):
+    store = _store()
+    record = _record(store, agent_id)
+    record["spec"] = _validated(body.spec)
+    _save(store, record)
+    return _owner_view(record)
+
+
+@owner.delete("/{agent_id}")
+def delete(agent_id: str):
+    store = _store()
+    record = _record(store, agent_id)
+    store.call("DEL", store.key(PUBLIC_INDEX, record["public_key"]))
+    if record.get("server_key_hash"):
+        store.call("DEL", store.key(SERVER_INDEX, record["server_key_hash"]))
+    store.call("DEL", store.key(KIND, agent_id))
+    store.call("ZREM", store.key(INDEX), agent_id)
+    return {"deleted": True}
+
+
+@owner.post("/{agent_id}/keys")
+def rotate_keys(agent_id: str):
+    """New server key, identity secret and webhook secret. Old ones stop working now. Shown only in this response."""
+    store = _store()
+    record = _record(store, agent_id)
+    if record.get("server_key_hash"):
+        store.call("DEL", store.key(SERVER_INDEX, record["server_key_hash"]))
+    server_key, identity_secret, webhook_secret = vault.new_server_key(), vault.new_identity_secret(), "kwh_" + secrets.token_urlsafe(32)
+    record["server_key_hash"] = vault.key_hash(server_key)
+    record["identity_secret"] = vault.encrypt(identity_secret, f"identity:{agent_id}")
+    record["webhook_secret"] = vault.encrypt(webhook_secret, f"webhook:{agent_id}")
+    record["keys_created_at"] = time.time()
+    _save(store, record)
+    store.put_json(SERVER_INDEX, record["server_key_hash"], {"w": _workspace(), "a": agent_id}, expiry=None)
+    return {"server_key": server_key, "identity_secret": identity_secret, "webhook_secret": webhook_secret,
+            "note": "Store these on your server now. Kaelia keeps only encrypted copies and cannot show them again."}
+
+
+@owner.put("/{agent_id}/secrets/{name}")
+def put_secret(agent_id: str, name: str, body: SecretBody):
+    if not SECRET_NAME.fullmatch(name):
+        raise HTTPException(422, "Secret names are UPPERCASE_WITH_UNDERSCORES.")
+    store = _store()
+    record = _record(store, agent_id)
+    if len(record.setdefault("secrets", {})) >= 20 and name not in record["secrets"]:
+        raise HTTPException(409, "An agent can have up to 20 secrets.")
+    record["secrets"][name] = vault.encrypt(body.value, f"secret:{agent_id}:{name}")
+    _save(store, record)
+    return {"saved": name}
+
+
+@owner.delete("/{agent_id}/secrets/{name}")
+def delete_secret(agent_id: str, name: str):
+    store = _store()
+    record = _record(store, agent_id)
+    record.get("secrets", {}).pop(name, None)
+    _save(store, record)
+    return {"deleted": name}
+
+
+@owner.get("/{agent_id}/conversations")
+def conversations(agent_id: str):
+    store = _store()
+    _record(store, agent_id)
+    ids = store.call("ZREVRANGE", store.key("site-conversations", agent_id), 0, 49) or []
+    rows = []
+    for value in ids:
+        item = runtime.load(store, value)
+        if item:
+            first = next((event.get("text") for event in item["events"] if event.get("role") == "user"), "")
+            rows.append({"id": item["id"], "status": item["status"], "identity": item["identity"], "origin": item["origin"],
+                         "channel": item.get("channel"), "turns": item["turns"], "first_message": first[:200],
+                         "pending": item.get("pending"), "cost_usd": _customer_price(item["spent_usd"]),
+                         "updated_at": item["updated_at"]})
+    return {"conversations": rows}
+
+
+@owner.get("/{agent_id}/conversations/{conversation_id}")
+def conversation_detail(agent_id: str, conversation_id: str):
+    store = _store()
+    _record(store, agent_id)
+    item = runtime.load(store, conversation_id)
+    if not item or item["agent_id"] != agent_id:
+        raise HTTPException(404, "Conversation not found.")
+    return {**runtime.public_view(item), "identity": item["identity"], "costs": item.get("costs", []),
+            "cost_usd": _customer_price(item["spent_usd"])}
+
+
+@owner.get("/{agent_id}/audit")
+def audit(agent_id: str):
+    store = _store()
+    _record(store, agent_id)
+    rows = store.call("LRANGE", store.key("site-agent-audit", agent_id), 0, 199) or []
+    return {"entries": [json.loads(row) for row in rows]}
+
+
+@owner.post("/{agent_id}/conversations/{conversation_id}/decide")
+async def owner_decide(agent_id: str, conversation_id: str, body: Decision):
+    store = _store()
+    record = _record(store, agent_id)
+    return await asyncio.to_thread(_decide, store, record, conversation_id, body.pending_id, body.approve, "owner")
+
+
+# ---------------------------------------------------------------- shared with the public API
+
+def _context(store, record):
+    agent = Agent.model_validate(record["spec"])
+    values = {}
+    for name, sealed in record.get("secrets", {}).items():
+        try:
+            values[name] = vault.decrypt(sealed, f"secret:{record['id']}:{name}")
+        except Exception:
+            continue
+    return runtime.Context(store=store, agent=agent, agent_id=record["id"], secrets=values, notify=lambda event: _notify(record, event))
+
+
+def _notify(record, event):
+    """Best-effort webhook to the site (handoff, approval requested), signed so the site can trust it."""
+    url = (record["spec"].get("handoff") or {}).get("webhook_url")
+    if not url:
+        return
+    from .actions import _public_host
+    if not _public_host(urlsplit(url).hostname or ""):
+        return
+    body = json.dumps({**event, "agent_id": record["id"], "sent_at": int(time.time())}, ensure_ascii=False)
+    headers = {"Content-Type": "application/json", "User-Agent": "Kaelia-Site-Agent/1"}
+    if record.get("webhook_secret"):
+        secret = vault.decrypt(record["webhook_secret"], f"webhook:{record['id']}")
+        headers["X-Kaelia-Signature"] = "sha256=" + hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+    try:
+        httpx.post(url, content=body, headers=headers, timeout=4, follow_redirects=False)
+    except httpx.HTTPError:
+        pass
+
+
+def _track_approval(store, record, conversation):
+    member = f"{record['id']}:{conversation['id']}"
+    pending = conversation.get("pending")
+    if pending and pending["kind"] == "approve":
+        store.call("ZADD", store.key(APPROVALS), time.time(), member)
+    else:
+        store.call("ZREM", store.key(APPROVALS), member)
+
+
+def _decide(store, record, conversation_id, pending_id, accept, decided_by):
+    conversation = runtime.load(store, conversation_id)
+    if not conversation or conversation["agent_id"] != record["id"]:
+        raise HTTPException(404, "Conversation not found.")
+    pending = conversation.get("pending")
+    if pending and decided_by == "visitor" and pending["kind"] != "confirm":
+        raise HTTPException(403, "This action needs approval from the team.")
+    try:
+        runtime.decide(_context(store, record), conversation, pending_id, accept, decided_by)
+    except LookupError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from None
+    finally:
+        runtime.save(store, conversation)
+        _track_approval(store, record, conversation)
+    return runtime.public_view(conversation)
+
+
+# ---------------------------------------------------------------- public embed API
+
+class Start(BaseModel):
+    agent: str = Field(pattern=r"^kpk_[A-Za-z0-9_-]{16,40}$")
+    identity_token: str | None = Field(default=None, max_length=4000)
+    identity: dict | None = None  # only with the server key
+    channel: str = Field(default="web", pattern=r"^[a-z][a-z0-9_-]{1,20}$")
+
+
+class Send(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    images: list[str] = Field(default_factory=list, max_length=3)
+
+
+class Confirm(BaseModel):
+    pending_id: str = Field(pattern=r"^[a-f0-9]{16}$")
+    accept: bool
+
+
+class ServerDecision(BaseModel):
+    conversation_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    pending_id: str = Field(pattern=r"^[a-f0-9]{16}$")
+    approve: bool
+    decided_by: str = Field(default="team", max_length=80)
+
+
+def _bearer(request):
+    value = request.headers.get("authorization", "")
+    return value[7:].strip() if value.lower().startswith("bearer ") else None
+
+
+def _origin_allowed(request, spec):
+    origin = (request.headers.get("origin") or "").rstrip("/").lower()
+    if not origin:
+        return False
+    own = f"https://{request.headers.get('host', '').lower()}"
+    return origin == own or origin in spec.get("allowed_origins", [])
+
+
+def _limited(bucket, limit, seconds):
+    store = _store()
+    if not store.meter(bucket, limit, seconds):
+        raise HTTPException(429, "Too many requests. Please wait a moment.")
+
+
+def _client(request):
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return hashlib.sha256((forwarded or (request.client.host if request.client else "unknown")).encode()).hexdigest()[:24]
+
+
+def _server_route(request):
+    key = _bearer(request)
+    if not key or not key.startswith("ksk_"):
+        return None
+    found = _route(SERVER_INDEX, vault.key_hash(key))
+    if not found:
+        raise HTTPException(401, "Unknown server key.")
+    return found
+
+
+@public.get("/agents/{public_key}")
+def agent_config(public_key: str, request: Request):
+    found = _route(PUBLIC_INDEX, public_key) if re.fullmatch(r"kpk_[A-Za-z0-9_-]{16,40}", public_key) else None
+    if not found:
+        raise HTTPException(404, "Agent not found.")
+    workspace, agent_id = found
+    with _in_workspace(workspace):
+        record = _record(_store(), agent_id)
+    spec = record["spec"]
+    if not spec.get("enabled", True):
+        raise HTTPException(404, "Agent not found.")
+    if not _origin_allowed(request, spec):
+        raise HTTPException(403, "This site is not allowed to use this agent. Add it in Kaelia → Site agents → Allowed sites.")
+    return {"name": spec["name"], "greeting": spec["greeting"], "appearance": spec["appearance"], "accept_images": spec["accept_images"],
+            "identity_required": spec["identity"]["required"]}
+
+
+@public.post("/conversations")
+def start(body: Start, request: Request):
+    server = _server_route(request)
+    found = _route(PUBLIC_INDEX, body.agent)
+    if not found or (server and server != found):
+        raise HTTPException(404, "Agent not found.")
+    workspace, agent_id = found
+    _limited(f"site-start:{agent_id}:{_client(request)}", 20, 600)
+    with _in_workspace(workspace):
+        store = _store()
+        record = _record(store, agent_id)
+        spec = record["spec"]
+        if not spec.get("enabled", True):
+            raise HTTPException(404, "Agent not found.")
+        agent = Agent.model_validate(spec)
+        who = {}
+        if server:
+            if body.identity:
+                try:
+                    who = identities.clean(body.identity, agent.identity.claims)
+                except identities.IdentityError as exc:
+                    raise HTTPException(422, str(exc)) from None
+        else:
+            if not _origin_allowed(request, spec):
+                raise HTTPException(403, "This site is not allowed to use this agent.")
+            if body.identity:
+                raise HTTPException(403, "Only your server (with the server key) can pass an identity directly. Use identity_token.")
+            if body.identity_token:
+                if not record.get("identity_secret"):
+                    raise HTTPException(409, "Create keys for this agent before using identity tokens.")
+                secret = vault.decrypt(record["identity_secret"], f"identity:{agent_id}")
+                try:
+                    who = identities.verify(body.identity_token, secret, record["public_key"], agent.identity.claims)
+                except identities.IdentityError as exc:
+                    raise HTTPException(401, str(exc)) from None
+        if agent.identity.required and not who:
+            raise HTTPException(401, "Sign in on the site to talk with this assistant.")
+        conversation = runtime.new_conversation(agent_id, who, request.headers.get("origin") if not server else "server", body.channel)
+        if agent.greeting:
+            runtime._event(conversation, "message", role="assistant", text=agent.greeting)
+            conversation["messages"].append({"role": "assistant", "content": agent.greeting})
+        runtime.save(store, conversation)
+    return {"conversation_id": conversation["id"], "token": vault.sign_conversation(workspace, agent_id, conversation["id"]),
+            "signed_in": bool(who), **runtime.public_view(conversation)}
+
+
+def _conversation_request(request, conversation_id):
+    """(workspace, agent_id, by) for a conversation token or a server key of the same agent."""
+    token = _bearer(request)
+    if token and token.startswith("kct_"):
+        found = vault.read_conversation(token)
+        if not found or found[2] != conversation_id:
+            raise HTTPException(401, "This conversation has expired. Start a new one.")
+        return found[0], found[1], "visitor"
+    server = _server_route(request)
+    if server:
+        return server[0], server[1], "server"
+    raise HTTPException(401, "Missing conversation token.")
+
+
+@public.get("/conversations/{conversation_id}")
+def poll(conversation_id: str, request: Request, after: int = 0):
+    workspace, agent_id, _ = _conversation_request(request, conversation_id)
+    with _in_workspace(workspace):
+        conversation = runtime.load(_store(), conversation_id)
+        if not conversation or conversation["agent_id"] != agent_id:
+            raise HTTPException(404, "Conversation not found.")
+        return runtime.public_view(conversation, max(0, after))
+
+
+@public.post("/conversations/{conversation_id}/messages")
+async def send(conversation_id: str, body: Send, request: Request):
+    workspace, agent_id, by = _conversation_request(request, conversation_id)
+    _limited(f"site-msg:{conversation_id}", 40, 600)
+    for image in body.images:
+        if len(image) > MAX_IMAGE or not IMAGE.fullmatch(image):
+            raise HTTPException(422, "Images must be PNG, JPEG or WebP under 1.5 MB.")
+    return await asyncio.to_thread(_send, workspace, agent_id, conversation_id, body, by)
+
+
+def _send(workspace, agent_id, conversation_id, body, by):
+    with _in_workspace(workspace):
+        store = _store()
+        record = _record(store, agent_id)
+        conversation = runtime.load(store, conversation_id)
+        if not conversation or conversation["agent_id"] != agent_id:
+            raise HTTPException(404, "Conversation not found.")
+        if not record["spec"].get("enabled", True):
+            raise HTTPException(404, "Agent not found.")
+        if conversation["status"] == "handoff":
+            # A person has the conversation now: keep the visitor's message for them, the agent stays quiet.
+            conversation["messages"].append({"role": "user", "content": body.text})
+            runtime._event(conversation, "message", role="user", text=body.text)
+            runtime.save(store, conversation)
+            return runtime.public_view(conversation)
+        images = body.images if record["spec"].get("accept_images", True) else []
+        try:
+            runtime.respond(_context(store, record), conversation, body.text, images)
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from None
+        finally:
+            runtime.save(store, conversation)
+            _track_approval(store, record, conversation)
+        return runtime.public_view(conversation)
+
+
+@public.post("/conversations/{conversation_id}/confirm")
+async def confirm(conversation_id: str, body: Confirm, request: Request):
+    workspace, agent_id, by = _conversation_request(request, conversation_id)
+    _limited(f"site-msg:{conversation_id}", 40, 600)
+
+    def work():
+        with _in_workspace(workspace):
+            store = _store()
+            return _decide(store, _record(store, agent_id), conversation_id, body.pending_id, body.accept, "visitor")
+    return await asyncio.to_thread(work)
+
+
+@public.post("/approvals")
+async def server_approval(body: ServerDecision, request: Request):
+    server = _server_route(request)
+    if not server:
+        raise HTTPException(401, "Approvals need the agent's server key.")
+    workspace, agent_id = server
+
+    def work():
+        with _in_workspace(workspace):
+            store = _store()
+            return _decide(store, _record(store, agent_id), body.conversation_id, body.pending_id, body.approve,
+                           f"server:{body.decided_by}")
+    return await asyncio.to_thread(work)
