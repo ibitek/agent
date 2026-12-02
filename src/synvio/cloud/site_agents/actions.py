@@ -81,6 +81,34 @@ def preview(action, args):
     return PLACEHOLDER.sub(lambda m: _shown(args.get(m.group(2), "")) if m.group(1) == "input" else "", action.preview)[:300]
 
 
+_MISSING = object()
+
+
+def render_body(node, args, identity):
+    """Fill a JSON body template: exact placeholders keep types, missing optional inputs drop their key."""
+    if isinstance(node, dict):
+        out = {}
+        for key, item in node.items():
+            value = render_body(item, args, identity)
+            if value is not _MISSING:
+                out[key] = value
+        return out
+    if isinstance(node, list):
+        return [value for item in node if (value := render_body(item, args, identity)) is not _MISSING]
+    if isinstance(node, str):
+        exact = PLACEHOLDER.fullmatch(node)
+        if exact:
+            kind, key = exact.groups()
+            source = args if kind == "input" else identity
+            if key not in source:
+                if kind == "identity":
+                    raise ActionError("This action needs the person to be signed in on the site.")
+                return _MISSING
+            return source[key]
+        return _fill(node, args, identity, {}, encode=False)
+    return node
+
+
 def build(action, args, identity, secrets_):
     """(method, url, headers, json body or None). Raises ActionError when a value is missing."""
     request = action.request
@@ -92,6 +120,8 @@ def build(action, args, identity, secrets_):
         bound[name] = identity[claim]
     url = _fill(request.url, args, identity, {}, encode=True)
     headers = {name: _fill(value, args, identity, secrets_, encode=False) for name, value in request.headers.items()}
+    if request.body is not None:
+        return request.method, url, headers, {**render_body(request.body, args, identity), **bound}
     payload = {**{key: value for key, value in args.items() if "{input." + key + "}" not in request.url}, **bound}
     if request.method == "GET":
         if payload:

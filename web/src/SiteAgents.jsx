@@ -23,6 +23,8 @@ export default function SiteAgents() {
   const [agents, setAgents] = useState(null), [selected, setSelected] = useState(null), [form, setForm] = useState(null)
   const [error, setError] = useState(''), [saved, setSaved] = useState(false), [keys, setKeys] = useState(null), [approvals, setApprovals] = useState([])
   const [secretDraft, setSecretDraft] = useState({}), [conversations, setConversations] = useState([]), [open, setOpen] = useState(null), [reply, setReply] = useState('')
+  const [testing, setTesting] = useState(null), [testResult, setTestResult] = useState(null), [deliveries, setDeliveries] = useState([])
+  const [importText, setImportText] = useState(''), [drafts, setDrafts] = useState(null), [picked, setPicked] = useState({})
 
   const load = async (keep) => {
     try {
@@ -35,7 +37,34 @@ export default function SiteAgents() {
   }
   const choose = agent => {
     setSelected(agent); setForm(agent ? toForm(agent.spec) : null); setSaved(false); setOpen(null)
+    setTesting(null); setTestResult(null); setDrafts(null)
     if (agent) getJSON(`/api/site-agents/${agent.id}/conversations`).then(value => setConversations(value.conversations)).catch(() => setConversations([]))
+    if (agent) getJSON(`/api/site-agents/${agent.id}/webhooks`).then(value => setDeliveries(value.deliveries)).catch(() => setDeliveries([]))
+  }
+  function startTest(action) {
+    const sample = Object.fromEntries(Object.entries(action.input || {}).map(([key, field]) => [key, field.type === 'string' ? '' : field.type === 'boolean' ? false : 0]))
+    setTesting({ name: action.name, input: JSON.stringify(sample, null, 2), email: '' }); setTestResult(null)
+  }
+  async function runTest() {
+    let input
+    try { input = JSON.parse(testing.input || '{}') } catch { setTestResult({ sent: false, error: 'Inputs are not valid JSON.' }); return }
+    const identity = testing.email ? { sub: 'test', email: testing.email } : {}
+    try { setTestResult(await send(`/api/site-agents/${selected.id}/actions/${testing.name}/test`, 'POST', { input, identity })) } catch (cause) { setTestResult({ sent: false, error: cause.message }) }
+  }
+  async function draftFromOpenAPI() {
+    setError('')
+    const value = importText.trim()
+    try {
+      const result = await send('/api/site-agents/openapi', 'POST', /^https:\/\//.test(value) ? { url: value } : { text: value })
+      setDrafts(result); setPicked(Object.fromEntries(result.actions.map(action => [action.name, true])))
+    } catch (cause) { setError(cause.message) }
+  }
+  function addDrafts() {
+    let current
+    try { current = JSON.parse(form.actionsText || '[]') } catch { setError('Fix the actions JSON first.'); return }
+    const names = new Set(current.map(action => action.name))
+    const added = drafts.actions.filter(action => picked[action.name] && !names.has(action.name))
+    setForm(value => ({ ...value, actionsText: JSON.stringify([...current, ...added], null, 2) })); setDrafts(null); setImportText('')
   }
   useEffect(() => { load() }, [])
 
@@ -139,7 +168,34 @@ export default function SiteAgents() {
           <div className="site-actions">{actions.map(action => <div key={action.name} className="site-action">
             <strong>{action.name}</strong><span className={`site-policy ${action.policy}`}>{POLICY[action.policy] || action.policy}</span>
             <small>{action.effect === 'write' ? 'Changes data' : 'Read only'}{action.limit ? ` · auto up to ${action.limit.auto_max ?? '—'}, max ${action.limit.max ?? '—'}` : ''}</small>
+            <button className="site-test-button" onClick={() => startTest(action)}>Test</button>
           </div>)}{actions.length === 0 && <p className="agent-muted small">No actions: the agent only answers questions.</p>}</div>}
+        {testing && <div className="site-test">
+          <strong>Test {testing.name}</strong>
+          <p className="agent-muted small">Runs the saved version of this action against your API, without the model and without its policy. Save first if you changed it.</p>
+          <div className="site-grid">
+            <label>Inputs (JSON)<textarea className="site-json" rows={5} spellCheck={false} value={testing.input} onChange={event => setTesting(value => ({ ...value, input: event.target.value }))}/></label>
+            <label>Signed-in visitor's email<input value={testing.email} onChange={event => setTesting(value => ({ ...value, email: event.target.value }))} placeholder="leave empty for an anonymous visitor"/></label>
+          </div>
+          <div className="agent-actions"><button className="agent-save" onClick={runTest}>Run</button><button className="agent-deny" onClick={() => setTesting(null)}>Close</button></div>
+          {testResult && <div className={`site-test-result ${testResult.ok ? 'ok' : 'bad'}`}>
+            {!testResult.sent ? <p>Not sent: {testResult.error}</p> : <>
+              <p><b>{testResult.request.method}</b> {testResult.request.url} → {testResult.status ?? 'no response'}</p>
+              {testResult.request.body && <pre>{JSON.stringify(testResult.request.body, null, 2)}</pre>}
+              <p className="agent-muted small">What the model would see:</p><pre>{testResult.result}</pre></>}
+          </div>}
+        </div>}
+        <details><summary>Import from OpenAPI</summary>
+          <textarea className="site-json" rows={5} spellCheck={false} value={importText} onChange={event => setImportText(event.target.value)} placeholder="Paste an OpenAPI 3 document (JSON or YAML) or its https:// URL"/>
+          <div className="agent-actions"><button className="agent-deny" onClick={draftFromOpenAPI} disabled={!importText.trim()}>Draft actions</button></div>
+          {drafts && <div className="site-drafts">
+            {drafts.actions.map(action => <label key={action.name}><input type="checkbox" checked={!!picked[action.name]} onChange={event => setPicked(value => ({ ...value, [action.name]: event.target.checked }))}/>
+              <code>{action.name}</code><span className={`site-policy ${action.policy}`}>{POLICY[action.policy]}</span><small>{action.request.method} {action.request.url}</small></label>)}
+            {drafts.notes.length > 0 && <p className="agent-muted small">Skipped: {drafts.notes.join(' ')}</p>}
+            <p className="agent-muted small">Review each draft: add headers with {'{secret.NAME}'}, bind identity claims, limits and result fields.</p>
+            <button className="agent-save" onClick={addDrafts}>Add selected to actions</button>
+          </div>}
+        </details>
         <details><summary>Edit actions (JSON)</summary>
           <textarea className="site-json" rows={16} spellCheck={false} value={form.actionsText} onChange={set('actionsText')}/>
           <p className="agent-muted small">Each action is an HTTPS request to your API. Use {'{input.x}'} for values the model fills in, {'{secret.NAME}'} in headers, and <code>bind</code> for values that always come from the signed-in visitor (the model cannot change them). Policies: auto, confirm, approve, never.</p>
@@ -163,6 +219,10 @@ export default function SiteAgents() {
           <button className="agent-deny" onClick={rotate}><ShieldCheck size={14}/>{selected.has_server_key ? 'Rotate keys' : 'Create keys'}</button>
         </div>
         <p className="agent-muted small">Keys let your server sign visitors in (identity token), approve actions and reply after a handoff. See docs/SITE_AGENTS.md.</p>
+        {deliveries.length > 0 && <details><summary>Webhook deliveries ({deliveries.length})</summary>
+          <div className="site-deliveries">{deliveries.map((item, index) => <p key={index} className={item.ok ? 'ok' : 'bad'}>
+            {new Date(item.at * 1000).toLocaleString()} · {item.type} · {item.status ?? item.error}{item.attempt > 1 ? ` (retry)` : ''}</p>)}</div>
+        </details>}
       </fieldset>
 
       <fieldset className="agent-block"><legend>Conversations</legend>

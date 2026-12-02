@@ -9,6 +9,7 @@
  *
  *  JavaScript API (window.KaeliaAgent):
  *    identify(tokenOrAsyncFunction)  sign the visitor in before the conversation starts (or call reset() after login/logout)
+ *    context(objectOrFunction)       what the visitor is looking at (page, cart, open ticket), sent with each message as unverified hints
  *    open(), close(), toggle(), send(text), reset(), on(event, callback)
  *    events: ready, open, close, message, action, confirmation, approval, handoff, error
  */
@@ -34,7 +35,7 @@
     powered: 'Powered by Kaelia', typing: 'Kaelia is typing…', image: 'photo', newChat: 'New conversation', signIn: 'Sign in on the site to chat.'
   }
 
-  var config = null, state = load(), identity = null, listeners = {}, busy = false, opened = false, poller = null, ui = {}
+  var config = null, state = load(), identity = null, pageContext = null, listeners = {}, busy = false, opened = false, poller = null, ui = {}
 
   function load () { try { return JSON.parse(sessionStorage.getItem(STORE_KEY)) || null } catch (e) { return null } }
   function persist () { try { state ? sessionStorage.setItem(STORE_KEY, JSON.stringify(state)) : sessionStorage.removeItem(STORE_KEY) } catch (e) {} }
@@ -225,7 +226,8 @@
     return ensureConversation().then(function () {
       addMessage('user', text + (images && images.length ? ' 📎' : ''))
       state.next = (state.next || 0) + 1  // our own message is already on screen
-      return request('POST', '/conversations/' + state.id + '/messages', { text: text, images: images || [] })
+      var context = typeof pageContext === 'function' ? pageContext() : pageContext
+      return request('POST', '/conversations/' + state.id + '/messages', { text: text, images: images || [], context: context || null })
     }).then(function (view) { setBusy(false); apply(view) }).catch(fail)
   }
 
@@ -310,6 +312,7 @@
   window.KaeliaAgent = {
     __loaded: true,
     identify: function (value) { identity = value; return this },
+    context: function (value) { pageContext = value; return this },  // object or function: page, cart, open ticket (unverified hints)
     open: open, close: close, toggle: toggle, reset: reset,
     send: function (text) { open(); return send(String(text || '')) },
     on: function (name, fn) { (listeners[name] = listeners[name] || []).push(fn); return this }

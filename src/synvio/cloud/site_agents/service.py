@@ -163,6 +163,52 @@ def create(body: Body):
     return _owner_view(record)
 
 
+class OpenAPIImport(BaseModel):
+    document: dict | None = None
+    text: str | None = Field(default=None, max_length=2_000_000)  # pasted JSON or YAML
+    url: str | None = Field(default=None, max_length=500)
+
+
+@owner.post("/openapi")
+def import_openapi(body: OpenAPIImport):
+    """Draft actions from an OpenAPI 3 description (pasted or fetched from a public https URL)."""
+    import yaml
+    from . import openapi
+    from .actions import _public_host
+    from .spec import Action
+    document = body.document
+    raw = body.text
+    if document is None and raw is None and body.url:
+        parts = urlsplit(body.url)
+        if parts.scheme != "https" or not parts.hostname or not _public_host(parts.hostname):
+            raise HTTPException(422, "The OpenAPI address must be a public https:// URL.")
+        try:
+            response = httpx.get(body.url, timeout=10, follow_redirects=False, headers={"User-Agent": "Kaelia-Site-Agent/1"})
+        except httpx.HTTPError:
+            raise HTTPException(502, "Could not download the OpenAPI document.") from None
+        if response.status_code != 200 or len(response.content) > 2_000_000:
+            raise HTTPException(502, f"Could not download the OpenAPI document (HTTP {response.status_code}).")
+        raw = response.text
+    if document is None:
+        if not raw:
+            raise HTTPException(422, "Paste an OpenAPI document or give its URL.")
+        try:
+            document = yaml.safe_load(raw)
+        except yaml.YAMLError:
+            raise HTTPException(422, "The document is not valid JSON or YAML.") from None
+    try:
+        drafts, notes = openapi.drafts(document)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    valid = []
+    for draft in drafts:
+        try:
+            valid.append(Action.model_validate(draft).model_dump(mode="json", exclude_none=True))
+        except ValidationError as exc:
+            notes.append(f"{draft['name']}: {exc.errors()[0].get('msg')}")
+    return {"actions": valid, "notes": notes}
+
+
 @owner.get("/approvals/pending")
 def pending_approvals():
     store = _store()
@@ -274,6 +320,47 @@ def conversation_detail(agent_id: str, conversation_id: str):
             "cost_usd": _customer_price(item["spent_usd"])}
 
 
+class ActionTest(BaseModel):
+    input: dict = Field(default_factory=dict)
+    identity: dict = Field(default_factory=dict)  # a pretend signed-in visitor, e.g. {"sub": "test", "email": "..."}
+
+
+@owner.post("/{agent_id}/actions/{name}/test")
+async def test_action(agent_id: str, name: str, body: ActionTest):
+    """Run one action with sample values, without the model and without its policy. Recorded in the audit log."""
+    from . import actions as action_runner
+    from .identity import IdentityError, clean
+    store = _store()
+    record = _record(store, agent_id)
+    ctx = _context(store, record)
+    action = ctx.agent.action(name)
+    if not action:
+        raise HTTPException(404, "No such action.")
+    try:
+        who = clean(body.identity, ctx.agent.identity.claims) if body.identity else {}
+        args = action_runner.check_arguments(action, body.input)
+        method, url, _, payload = action_runner.build(action, args, who, ctx.secrets)
+    except (action_runner.ActionError, IdentityError) as exc:
+        return {"sent": False, "error": str(exc)}
+    try:
+        outcome = await asyncio.to_thread(action_runner.execute, action, args, who, ctx.secrets, f"test:{secrets.token_hex(6)}", None)
+    except action_runner.ActionError as exc:
+        return {"sent": False, "error": str(exc), "request": {"method": method, "url": url, "body": payload}}
+    entry = {"at": time.time(), "conversation_id": None, "action": name, "arguments": args, "ok": outcome["ok"],
+             "status": outcome["status"], "identity": who.get("sub"), "decided_by": "owner-test"}
+    store.call("LPUSH", store.key("site-agent-audit", agent_id), json.dumps(entry, ensure_ascii=False))
+    store.call("LTRIM", store.key("site-agent-audit", agent_id), 0, 999)
+    # Headers are not echoed: they hold the secrets. The model would see exactly "result".
+    return {"sent": True, "request": {"method": method, "url": url, "body": payload}, **outcome}
+
+
+@owner.get("/{agent_id}/webhooks")
+def webhooks(agent_id: str):
+    store = _store()
+    _record(store, agent_id)
+    return {"deliveries": [json.loads(row) for row in store.call("LRANGE", store.key("site-agent-webhooks", agent_id), 0, 49) or []]}
+
+
 @owner.get("/{agent_id}/audit")
 def audit(agent_id: str):
     store = _store()
@@ -328,22 +415,36 @@ def _context(store, record):
 
 
 def _notify(record, event):
-    """Best-effort webhook to the site (handoff, approval requested), signed so the site can trust it."""
+    """Webhook to the site (handoff, approval requested), signed so the site can trust it; one retry; logged."""
     url = (record["spec"].get("handoff") or {}).get("webhook_url")
     if not url:
         return
     from .actions import _public_host
+    entry = {"at": time.time(), "type": event.get("type"), "conversation_id": event.get("conversation_id"), "url": url}
     if not _public_host(urlsplit(url).hostname or ""):
+        _log_webhook(record, {**entry, "ok": False, "error": "not a public https address"})
         return
     body = json.dumps({**event, "agent_id": record["id"], "sent_at": int(time.time())}, ensure_ascii=False)
     headers = {"Content-Type": "application/json", "User-Agent": "Kaelia-Site-Agent/1"}
     if record.get("webhook_secret"):
         secret = vault.decrypt(record["webhook_secret"], f"webhook:{record['id']}")
         headers["X-Kaelia-Signature"] = "sha256=" + hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
-    try:
-        httpx.post(url, content=body, headers=headers, timeout=4, follow_redirects=False)
-    except httpx.HTTPError:
-        pass
+    for attempt in (1, 2):
+        try:
+            response = httpx.post(url, content=body, headers=headers, timeout=4, follow_redirects=False)
+            ok = 200 <= response.status_code < 300
+            _log_webhook(record, {**entry, "attempt": attempt, "ok": ok, "status": response.status_code})
+            if ok or response.status_code < 500:
+                return
+        except httpx.HTTPError as exc:
+            _log_webhook(record, {**entry, "attempt": attempt, "ok": False, "error": type(exc).__name__})
+
+
+def _log_webhook(record, entry):
+    store = _store()
+    key = store.key("site-agent-webhooks", record["id"])
+    store.call("LPUSH", key, json.dumps(entry, ensure_ascii=False))
+    store.call("LTRIM", key, 0, 99)
 
 
 def _track_approval(store, record, conversation):
@@ -386,6 +487,8 @@ class Start(BaseModel):
 class Send(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     images: list[str] = Field(default_factory=list, max_length=3)
+    # What the visitor is looking at (page, cart, open ticket). Shown to the model as unverified hints.
+    context: dict | None = None
 
 
 class Confirm(BaseModel):
@@ -525,6 +628,8 @@ def poll(conversation_id: str, request: Request, after: int = 0):
 async def send(conversation_id: str, body: Send, request: Request):
     workspace, agent_id, by = _conversation_request(request, conversation_id)
     _limited(f"site-msg:{conversation_id}", 40, 600)
+    if body.context is not None and len(json.dumps(body.context, ensure_ascii=False)) > 2000:
+        raise HTTPException(422, "Context is limited to 2000 characters.")
     for image in body.images:
         if len(image) > MAX_IMAGE or not IMAGE.fullmatch(image):
             raise HTTPException(422, "Images must be PNG, JPEG or WebP under 1.5 MB.")
@@ -548,7 +653,7 @@ def _send(workspace, agent_id, conversation_id, body, by):
             return runtime.public_view(conversation)
         images = body.images if record["spec"].get("accept_images", True) else []
         try:
-            runtime.respond(_context(store, record), conversation, body.text, images)
+            runtime.respond(_context(store, record), conversation, body.text, images, body.context)
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
         finally:

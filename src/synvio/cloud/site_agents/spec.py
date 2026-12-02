@@ -46,6 +46,49 @@ class Request(BaseModel):
     # Parameters the model never chooses: {"customer_email": "identity.email"}. Sent in the body (or the
     # query for GET) and they override anything the model wrote under the same name.
     bind: dict[str, str] = Field(default_factory=dict)
+    # Optional JSON body template for APIs with a fixed shape, e.g. {"tool": "order.find", "input": {"number":
+    # "{input.order_number}", "email": "{identity.email}"}}. A string that is exactly one placeholder keeps the
+    # value's type; an optional input that was not given removes its key. bind is still added at the top level.
+    body: dict | None = None
+
+    @field_validator("body")
+    @classmethod
+    def _body(cls, value):
+        if value is None:
+            return value
+        import json as _json
+        if len(_json.dumps(value)) > 4000:
+            raise ValueError("The body template is too large (4000 characters).")
+        def walk(node, depth):
+            if depth > 6:
+                raise ValueError("The body template is nested too deeply.")
+            if isinstance(node, dict):
+                for key, item in node.items():
+                    if not isinstance(key, str) or "{" in key:
+                        raise ValueError("Body keys are fixed text.")
+                    walk(item, depth + 1)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item, depth + 1)
+            elif isinstance(node, str) and any(kind == "secret" for kind, _ in PLACEHOLDER.findall(node)):
+                raise ValueError("Secrets go in headers, never in the body.")
+        walk(value, 0)
+        return value
+
+    def template_text(self):
+        """Every template string of the request, for placeholder checks."""
+        parts = [self.url, *self.headers.values()]
+        def walk(node):
+            if isinstance(node, dict):
+                for item in node.values():
+                    walk(item)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item)
+            elif isinstance(node, str):
+                parts.append(node)
+        walk(self.body)
+        return "\n".join(parts)
 
     @field_validator("url")
     @classmethod
@@ -113,7 +156,9 @@ class Action(BaseModel):
         clash = set(self.input) & set(self.request.bind)
         if clash:
             raise ValueError(f"Inputs bound to the identity cannot also be model inputs: {', '.join(sorted(clash))}.")
-        for kind, key in PLACEHOLDER.findall(self.request.url + self.preview + "".join(self.request.headers.values())):
+        if self.request.body is not None and self.request.method == "GET":
+            raise ValueError("GET actions cannot have a body template.")
+        for kind, key in PLACEHOLDER.findall(self.request.template_text() + "\n" + self.preview):
             if kind == "input" and key not in self.input:
                 raise ValueError(f"Placeholder {{input.{key}}} has no matching input.")
         if self.limit and (self.limit.field not in self.input or self.input[self.limit.field].type not in {"number", "integer"}):
@@ -222,7 +267,7 @@ class Agent(BaseModel):
         if len(names) != len(set(names)):
             raise ValueError("Action names must be unique.")
         for action in self.actions:
-            for kind, key in PLACEHOLDER.findall(action.request.url + action.preview + "".join(action.request.headers.values())):
+            for kind, key in PLACEHOLDER.findall(action.request.template_text() + "\n" + action.preview):
                 if kind == "identity" and key not in self.identity.claims and key != "sub":
                     raise ValueError(f"{action.name}: identity.{key} is not one of the agent's identity claims.")
             for source in action.request.bind.values():

@@ -59,6 +59,7 @@ API w przeglądarce:
 
 ```js
 KaeliaAgent.identify(token)                 // albo async () => token
+KaeliaAgent.context({ page: location.pathname, cart_total: 189 })  // albo () => ({...}); wskazówki, nie uprawnienia
 KaeliaAgent.open(); KaeliaAgent.send('Gdzie jest moja paczka?')
 KaeliaAgent.on('action', e => console.log(e))   // ready, open, close, message, action, confirmation, approval, handoff, error
 KaeliaAgent.reset()                          // po zalogowaniu/wylogowaniu
@@ -102,6 +103,8 @@ curl https://usekaelia.xyz/api/embed/v1/conversations/<id>/messages \
   -H "Authorization: Bearer ksk_..." -d '{"text":"Anuluj zamówienie 1042"}'
 ```
 
+Pole `context` w wiadomości (do 2000 znaków) przekazuje, na co patrzy rozmówca (strona, koszyk, otwarte zgłoszenie). Model dostaje je oznaczone jako niezweryfikowane: nie zmienia tożsamości ani nie omija zasad.
+
 Odpowiedź zawiera nowe zdarzenia (`message`, `action`, `confirmation_required`, `approval_pending`, `handoff`) i ewentualną kartę `pending`. Serwer kanału pokazuje kartę po swojemu (np. przyciski WhatsApp) i wywołuje `/confirm`.
 
 ### 3.4 Panel wewnętrzny (pracownicy)
@@ -134,10 +137,13 @@ To samo co 3.2, z tożsamością pracownika (np. `sub`, `email`, `role`) i akcja
 }
 ```
 
+- `body` (opcjonalnie): szablon JSON dla API o stałym kształcie, np. Synvio Commerce `{"tool": "order.find", "input": {"order_number": "{input.order_number}", "email": "{identity.email}"}}`. Tekst będący dokładnie jednym placeholderem zachowuje typ wartości, a niepodane opcjonalne wejście usuwa klucz. Bez sekretów w body.
 - `url`: tylko `https`, placeholdery `{input.x}` / `{identity.x}` w ścieżce lub zapytaniu (kodowane), nigdy w hoście, `{secret.X}` tylko w nagłówkach.
 - Body (lub query dla GET): wejścia modelu, których nie ma w URL, plus `bind` (nadpisuje wszystko o tej samej nazwie).
 - `preview`: tekst karty potwierdzenia, generowany przez serwer z argumentów, więc model nie może wprowadzić odwiedzającego w błąd. Pisz go w języku klientów.
 - Twoje API powinno samo sprawdzać, czy zasób należy do `customer_email` (agent zawsze go dołącza z tożsamości) i honorować `Idempotency-Key`.
+- **Import z OpenAPI** (panel → Actions → Import from OpenAPI): wklej dokument OpenAPI 3 (JSON/YAML) albo jego adres `https`, a Kaelia przygotuje szkice akcji (GET = `auto`, reszta = `confirm`) do przejrzenia.
+- **Test akcji** (przycisk *Test* przy akcji, `POST /api/site-agents/{id}/actions/{name}/test`): uruchamia zapisaną akcję z przykładowymi danymi, bez modelu i bez polityki. Pokazuje wysłane żądanie (bez nagłówków, bo zawierają sekrety) i dokładnie to, co zobaczyłby model. Zapisuje się w dzienniku jako `owner-test`.
 - Wbudowane narzędzie `handoff_to_human` przekazuje rozmowę zespołowi (agent milknie do czasu `resume_agent`).
 
 ## 5. API
@@ -170,6 +176,8 @@ Limity: 20 nowych rozmów / 10 min na klienta i agenta, 40 wiadomości / 10 min 
 
 ## 6. Webhooki
 
+Dostarczenia są zapisywane (panel → *Webhook deliveries*, `GET /api/site-agents/{id}/webhooks`), a przy błędzie 5xx lub braku połączenia jest jedna ponowna próba.
+
 `handoff.webhook_url` dostaje `POST` przy przekazaniu (`type: "handoff"`, `summary`, `identity`) i przy prośbie o zatwierdzenie (`type: "approval_requested"`, `pending_id`, `action`, `arguments`, `preview`). Weryfikacja:
 
 ```js
@@ -189,11 +197,11 @@ Synvio (synviocore.xyz) jest pierwszym „klientem” tego samego silnika. Nic w
 
 | Element Synvio | Jak się łączy |
 | --- | --- |
-| **Commerce Gateway** (Shopify) | Akcje agenta = endpointy gatewaya. Dziś odczyt (`order.find`, `fulfillment.status`, `inventory.check`) przez `POST /api/shopify/query` z nagłówkami `X-Synvio-Internal-Token: {secret.SYNVIO_INTERNAL_TOKEN}` i `X-Synvio-Organization-Id`. Do dodania w gatewayu: `order.cancel`, `refund.create`, `order.update_address`, `order.add_note`. Każda zwraca podgląd w trybie `dry_run`, jest idempotentna i sprawdza, czy zamówienie należy do `customer_email`. |
+| **Commerce Gateway** (Shopify) | Akcje agenta = endpointy gatewaya, z szablonem `body` (`{"tool": "...", "input": {...}}`). Dziś odczyt (`order.find`, `fulfillment.status`, `inventory.check`) przez `POST /api/shopify/query` z nagłówkami `X-Synvio-Internal-Token: {secret.SYNVIO_INTERNAL_TOKEN}` i `X-Synvio-Organization-Id`. Do dodania w gatewayu: `order.cancel`, `refund.create`, `order.update_address`, `order.add_note`. Każda zwraca podgląd w trybie `dry_run`, jest idempotentna i sprawdza, czy zamówienie należy do `customer_email`. |
 | **Flow, tryb „Agent”** (czat na stronie, Instagram, Messenger, WhatsApp) | Serwer Flow wywołuje API serwer–serwer z tożsamością z kanału (numer, profil, e-mail po weryfikacji) i tłumaczy zdarzenia na wiadomości kanału. Karty `confirm` to przyciski kanału. Na stronie Flow może też po prostu osadzić widget. |
 | **Handoff do Workspace** | Webhook `handoff` tworzy lub aktualizuje zgłoszenie w Workspace (rozmowa, streszczenie, tożsamość). Odpowiedź pracownika wraca do klienta przez `staff-messages`. „Oddaj Kaelii” = `resume_agent: true`. |
 | **Zatwierdzenia w Workspace** | Webhook `approval_requested` = zadanie w skrzynce z podglądem („Zwrot 80 zł za zamówienie 1042”). Decyzja → `POST /api/embed/v1/approvals` z kluczem serwerowym. |
-| **Copilot pracownika w Workspace** | Osobny agent z tożsamością pracownika (`sub`, `email`, `role`, organizacja) i akcjami gatewaya oraz Workspace (przypisz, otaguj, zamknij, szkic odpowiedzi). Wszystkie akcje `write` z polityką `confirm`: pracownik pisze „anuluj to zamówienie i przeproś”, widzi plan i klika „Tak, wykonaj”. |
+| **Copilot pracownika w Workspace** | Osobny agent z tożsamością pracownika (`sub`, `email`, `role`, organizacja), a otwarte zgłoszenie i zamówienie idą w `context` i akcjami gatewaya oraz Workspace (przypisz, otaguj, zamknij, szkic odpowiedzi). Wszystkie akcje `write` z polityką `confirm`: pracownik pisze „anuluj to zamówienie i przeproś”, widzi plan i klika „Tak, wykonaj”. |
 | **Rozliczenie** | Koszt modeli liczy Kaelia w workspace właściciela Synvio. Synvio może doliczać swoje stawki (np. za rozmowę z agentem) we własnym portfelu. |
 
 Kolejność: (1) akcje zmieniające dane w Commerce Gateway, (2) Copilot pracownika w Workspace, bo pracownik zatwierdza, więc to najbezpieczniejszy pierwszy użytkownik, (3) tryb Agent we Flow z handoffem i zatwierdzeniami w Workspace, (4) głos.
@@ -202,7 +210,7 @@ Kolejność: (1) akcje zmieniające dane w Commerce Gateway, (2) Copilot pracown
 
 - Adres w kodzie to `https://usekaelia.xyz` (kanoniczny). Nie używaj `app.usekaelia.xyz` ani `www`: przekierowują (308), a przeglądarki nie przepuszczają przekierowań w zapytaniach CORS, więc widget by nie działał.
 - Wymagane w Vercelu: `KAELIA_VAULT_KEY` (32+ losowe znaki). Bez niego API agentów odpowiada 503. Zmiana klucza unieważnia zapisane sekrety i tokeny rozmów.
-- Edytor akcji to na razie JSON. Następnie: kreator akcji i import specyfikacji OpenAPI.
+- Edytor akcji to JSON z importem OpenAPI i testem akcji. Następnie: kreator akcji w formularzu.
 - Ochrona przed adresami prywatnymi sprawdza DNS przed wywołaniem. Pełna ochrona przed DNS rebinding wymaga przypięcia adresu IP w połączeniu (do zrobienia).
 - Widget pobiera odpowiedzi po zakończeniu tury (bez strumieniowania) i odpytuje co 4 s tylko przy czekającym zatwierdzeniu lub po przekazaniu.
 - Akcje po stronie przeglądarki (np. „wypełnij formularz”, „przejdź do strony”) oraz dźwięk i telefon: kolejne etapy.

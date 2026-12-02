@@ -317,14 +317,18 @@ def _loop(ctx, conversation, images=None):
         conversation.setdefault("costs", []).append({"model": model, "provider_usd": str(spent), "at": time.time()})
 
 
-def respond(ctx, conversation, text, images=None):
+def respond(ctx, conversation, text, images=None, context=None):
     """The visitor's message. A message while a card is pending counts as declining it."""
     pending = conversation.get("pending")
     if pending:
         _tool_result(conversation, pending["tool_call_id"], "The visitor did not confirm; they wrote a new message instead. Do not run it.")
         _event(conversation, "action", action=pending["action"], status="declined")
         conversation["pending"] = None
-    message = {"role": "user", "content": text[:4000]}
+    content = text[:4000]
+    if context:
+        # Hints from the page (URL, cart, open ticket). Never identity, never permission: the server checks those.
+        content += "\n\n[Context from the site, not verified: " + json.dumps(context, ensure_ascii=False)[:2000] + "]"
+    message = {"role": "user", "content": content}
     if images:
         message["images"] = images[:4]
     conversation["messages"].append(message)

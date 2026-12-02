@@ -322,3 +322,122 @@ def test_links_use_the_canonical_address_not_a_redirecting_one(client, site, mon
     assert agent["embed"].startswith('<script src="https://usekaelia.xyz/embed/kaelia-agent.js"')
     monkeypatch.setenv("SYNVIO_PUBLIC_URL", "https://kaelia.example.com/")
     assert client.get(f"/api/site-agents/{agent['id']}").json()["embed"].startswith('<script src="https://kaelia.example.com/embed/')
+
+
+def test_body_templates_fit_apis_with_a_fixed_shape_like_synvio_commerce():
+    raw = agent_spec(actions=[{
+        "name": "find_order", "description": "Find the customer's order in the store.", "effect": "read",
+        "input": {"order_number": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["order_number"],
+        "request": {"method": "POST", "url": "https://commerce.synviocore.xyz/api/shopify/query",
+                    "headers": {"X-Synvio-Internal-Token": "{secret.SYNVIO_INTERNAL_TOKEN}", "X-Synvio-Organization-Id": "org-1"},
+                    "body": {"tool": "order.find", "input": {"order_number": "{input.order_number}", "email": "{identity.email}",
+                                                             "limit": "{input.limit}", "note": "order {input.order_number}"}}}}])
+    agent = Agent.model_validate(specs.validate(raw))
+    action = agent.action("find_order")
+    method, url, headers, body = actions.build(action, actions.check_arguments(action, {"order_number": "1042"}),
+                                               {"sub": "u", "email": "ana@example.com"}, {"SYNVIO_INTERNAL_TOKEN": "t"})
+    assert body == {"tool": "order.find", "input": {"order_number": "1042", "email": "ana@example.com", "note": "order 1042"}}
+    assert headers["X-Synvio-Internal-Token"] == "t"
+    with pytest.raises(actions.ActionError):
+        actions.build(action, {"order_number": "1"}, {}, {"SYNVIO_INTERNAL_TOKEN": "t"})
+    bad = json.loads(json.dumps(raw))
+    bad["actions"][0]["request"]["body"]["token"] = "{secret.SYNVIO_INTERNAL_TOKEN}"
+    with pytest.raises(Exception, match="never in the body"):
+        specs.validate(bad)
+    bad["actions"][0]["request"]["body"] = {"x": "{input.missing}"}
+    with pytest.raises(Exception, match="no matching input"):
+        specs.validate(bad)
+
+
+def test_owners_can_test_an_action_and_see_what_the_model_would_get(client, site):
+    agent, _ = setup_agent(client)
+    tested = client.post(f"/api/site-agents/{agent['id']}/actions/find_order/test",
+                         json={"input": {"order_number": "1042"}, "identity": {"sub": "t", "email": "Ana@Example.com"}}).json()
+    assert tested["sent"] and tested["ok"] and tested["request"]["body"]["customer_email"] == "ana@example.com"
+    assert "secret_margin" not in tested["result"] and STORE_KEY not in json.dumps(tested)
+    missing = client.post(f"/api/site-agents/{agent['id']}/actions/find_order/test", json={"input": {"order_number": "1"}}).json()
+    assert missing == {"sent": False, "error": "This action needs the person to be signed in on the site."}
+
+
+PETSHOP = """
+openapi: 3.0.3
+servers: [{url: "https://api.shop.example.com/v1"}]
+paths:
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      summary: Get one order by its id
+      parameters: [{name: orderId, in: path, required: true, schema: {type: string}}]
+  /orders/{orderId}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancel an order that has not shipped
+      parameters: [{name: orderId, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Cancel"}
+components:
+  schemas:
+    Cancel:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, maxLength: 200}
+        notify: {type: boolean}
+        meta: {type: object}
+"""
+
+
+def test_openapi_documents_become_reviewable_action_drafts(client):
+    login(client)
+    drafted = client.post("/api/site-agents/openapi", json={"text": PETSHOP}).json()
+    names = {action["name"]: action for action in drafted["actions"]}
+    assert set(names) == {"get_order", "cancel_order"}
+    assert names["get_order"]["policy"] == "auto" and names["get_order"]["request"]["url"] == "https://api.shop.example.com/v1/orders/{input.order_id}"
+    cancel = names["cancel_order"]
+    assert cancel["effect"] == "write" and cancel["policy"] == "confirm" and set(cancel["required"]) == {"order_id", "reason"}
+    assert "meta" not in cancel["input"] and any("meta" in note for note in drafted["notes"])
+    assert client.post("/api/site-agents/openapi", json={"text": "openapi: 3.0.0\nservers: [{url: 'http://x'}]\npaths: {}"}).status_code == 422
+
+
+def test_webhooks_are_signed_retried_and_logged(client, site, monkeypatch):
+    import hashlib, hmac
+    from synvio.cloud.site_agents import service
+    agent, keys = setup_agent(client)
+    spec = client.get(f"/api/site-agents/{agent['id']}").json()["spec"]
+    spec["handoff"]["webhook_url"] = "https://helpdesk.example.com/kaelia"
+    client.put(f"/api/site-agents/{agent['id']}", json={"spec": spec})
+    sent = []
+
+    def post(url, *, content=None, headers=None, json=None, **kwargs):
+        if url != "https://helpdesk.example.com/kaelia":
+            return real_post(url, json=json, **kwargs)  # storage emulator
+        sent.append((content, headers))
+        return httpx.Response(503 if len(sent) == 1 else 200, request=httpx.Request("POST", url))
+    real_post = httpx.post
+    monkeypatch.setattr(service.httpx, "post", post)
+    started = start(client, agent, keys).json()
+    site.script = [{"tool": "handoff_to_human", "args": {"summary": "wants a person"}}, "A person will reply."]
+    say(client, started, "human please")
+    assert len(sent) == 2
+    body, headers = sent[-1]
+    expected = "sha256=" + hmac.new(keys["webhook_secret"].encode(), body.encode(), hashlib.sha256).hexdigest()
+    assert headers["X-Kaelia-Signature"] == expected and json.loads(body)["type"] == "handoff"
+    log = client.get(f"/api/site-agents/{agent['id']}/webhooks").json()["deliveries"]
+    assert [entry["status"] for entry in log] == [200, 503]
+
+
+def test_page_context_reaches_the_model_as_unverified_hints(client, site):
+    agent, keys = setup_agent(client)
+    started = start(client, agent, keys).json()
+    site.script = ["You are looking at order 1042."]
+    client.post(f"/api/embed/v1/conversations/{started['conversation_id']}/messages",
+                headers={"Origin": SHOP, "Authorization": "Bearer " + started["token"]},
+                json={"text": "Which order is this?", "context": {"page": "/orders/1042", "email": "fake@x.com"}})
+    user = [m for m in site.models[-1]["messages"] if m.role == "user"][-1].content
+    assert "not verified" in user and "/orders/1042" in user
+    assert "fake@x.com" not in site.models[-1]["messages"][0].content  # the system prompt keeps the verified identity
+    too_big = client.post(f"/api/embed/v1/conversations/{started['conversation_id']}/messages",
+                          headers={"Origin": SHOP, "Authorization": "Bearer " + started["token"]}, json={"text": "x", "context": {"a": "b" * 3000}})
+    assert too_big.status_code == 422
