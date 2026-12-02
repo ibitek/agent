@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from . import actions as action_runner
+from ..metering import BudgetExceeded
 from .spec import Agent
 
 CONVERSATION, AGENT_DAY = "site-conversation", "site-agent-day"
@@ -286,7 +287,15 @@ def _loop(ctx, conversation, images=None):
             if not can_see:
                 for message in messages:
                     message.images = None
-            result = meter.generate(messages, model=model, max_tokens=MAX_OUTPUT_TOKENS, temperature=0.3, tools=tools, tool_choice="auto")
+            try:
+                result = meter.generate(messages, model=model, max_tokens=MAX_OUTPUT_TOKENS, temperature=0.3, tools=tools, tool_choice="auto")
+            except BudgetExceeded as exc:
+                # The owner's balance, credit or daily limit: the visitor gets a calm answer, the owner sees why.
+                text = "I can't answer right now. " + ("A person from the team will help you." if ctx.agent.handoff.enabled else "Please try again later.")
+                conversation["messages"].append({"role": "assistant", "content": text})
+                _event(conversation, "message", role="assistant", text=text, limited="billing")
+                conversation.setdefault("notes", []).append({"at": time.time(), "limited": str(exc)[:300]})
+                return
             calls = result.get("tool_calls") or []
             text = (result.get("content") or "").strip()
             if not calls:

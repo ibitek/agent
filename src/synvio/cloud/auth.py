@@ -86,7 +86,7 @@ def require(request: Request) -> str:
 
 # Platform maintenance that changes what every workspace uses: only the owner may run it.
 OWNER_ONLY = (("POST", "/api/setup/"), ("POST", "/api/browser/prepare"), ("POST", "/api/browser/image/"),
-              ("POST", "/api/codex/environment/prepare"), ("POST", "/api/evals"))
+              ("POST", "/api/codex/environment/prepare"), ("POST", "/api/evals"), ("PUT", "/api/billing/admin/"), ("POST", "/api/billing/admin/"))
 
 
 def require_owner_for(request: Request, workspace: str) -> None:

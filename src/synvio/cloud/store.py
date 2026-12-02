@@ -22,7 +22,7 @@ _workspace = contextvars.ContextVar("kaelia_workspace", default=None)
 # Platform data shared by all workspaces: rate limits, the waitlist,
 # model catalogs and ratings, prepared sandbox images, unguessable render links and task routing.
 GLOBAL_KINDS = frozenset({"quota", "waitlist", "video-input", "task-workspace", "model-scores",
-                          "model-catalog", "model-catalog-lock", "site-agent-public", "site-agent-server", "setup-lock", "developer-prepare-lock", "browser-prepare-lock"})
+                          "model-catalog", "model-catalog-lock", "site-agent-public", "site-agent-server", "billing-checkout", "billing-unmatched", "setup-lock", "developer-prepare-lock", "browser-prepare-lock"})
 GLOBAL_SETTINGS = frozenset({"sandbox", "browser-image", "developer-image"})
 
 

@@ -1,0 +1,40 @@
+/* Settings > Wallet. Workspace tokens from kaelia-identity.css. */
+.billing { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 8px; color: var(--text); }
+.billing-muted { margin: 0; color: var(--muted); font-size: 14px; }
+.billing-muted.small { font-size: 12.5px; }
+.billing-banner { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; }
+.billing-banner.ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok); }
+.billing-banner.bad { border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); }
+.billing-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; padding: 22px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+.billing-balance { display: flex; flex-direction: column; gap: 4px; }
+.billing-kicker { display: inline-flex; gap: 6px; align-items: center; color: var(--soft); font-size: 13px; font-weight: 700; }
+.billing-balance strong { font: 700 40px/1.05 var(--display); letter-spacing: -.03em; }
+.billing-balance strong.is-negative { color: var(--danger); }
+.billing-balance small { color: var(--muted); font-size: 13px; }
+.billing-mode { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; justify-content: center; }
+.billing-mode p { margin: 0; color: var(--soft); font-size: 13.5px; }
+.billing-badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--surface-2); color: var(--text); }
+.billing-badge.prepaid { background: color-mix(in srgb, var(--kaelia) 14%, var(--surface)); color: var(--kaelia); }
+.billing-badge.postpaid { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.billing-note { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); color: var(--soft); font-size: 13px; }
+.billing-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; border: 1px solid var(--line); }
+.billing-card h4 { margin: 0; font: 700 15px var(--display); }
+.billing-amounts { display: flex; flex-wrap: wrap; gap: 8px; }
+.billing-amounts button { min-width: 72px; height: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: 700 14px var(--body); cursor: pointer; }
+.billing-amounts button[aria-pressed=true] { border-color: var(--kaelia); background: color-mix(in srgb, var(--kaelia) 10%, var(--panel)); color: var(--kaelia); }
+.billing-custom { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); font-weight: 700; color: var(--soft); }
+.billing-custom input { width: 80px; border: 0; background: transparent; color: var(--text); font: 700 14px var(--body); outline: none; }
+.billing-amounts button:focus-visible, .billing-custom:focus-within, .billing-pay:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.billing-pay { align-self: flex-start; display: inline-flex; gap: 8px; align-items: center; height: 42px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--button-fill); color: var(--button-ink); font: 700 14px var(--body); cursor: pointer; }
+.billing-pay:disabled { opacity: .55; cursor: default; }
+.billing-usage { display: flex; flex-direction: column; gap: 8px; }
+.billing-usage div { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(60px, 2fr) auto; gap: 12px; align-items: center; font-size: 13.5px; }
+.billing-usage i { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--kaelia) var(--share), var(--surface-2) var(--share)); }
+.billing-usage b, .billing-total b { font-variant-numeric: tabular-nums; }
+.billing-total { margin: 0; display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
+.billing-history { width: 100%; border-collapse: collapse; font-size: 13px; }
+.billing-history th { text-align: left; color: var(--muted); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.billing-history td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.billing-history .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.billing-history .in { color: var(--ok); }
+@media (max-width: 640px) { .billing-hero { grid-template-columns: 1fr; } .billing-usage div { grid-template-columns: 1fr auto; } .billing-usage i { display: none; } }

@@ -696,6 +696,46 @@ def server_staff_message(conversation_id: str, body: StaffMessage, request: Requ
         return _staff_message(_store(), server[1], conversation_id, body)
 
 
+class Provision(BaseModel):
+    spec: dict
+    secrets: dict[str, str] = Field(default_factory=dict)
+    workspace: str = Field(default="owner", min_length=3, max_length=40)
+
+
+@public.post("/provision")
+def provision(body: Provision, request: Request):
+    """Create (or update by name) an agent for an integration such as Synvio, with secrets and fresh keys.
+
+    Off unless KAELIA_PROVISION_SECRET (32+ characters) is set; the caller sends it in X-Kaelia-Provision.
+    Meant for setting up a connected product without copying keys by hand. Remove the variable afterwards.
+    """
+    import os
+    expected = os.environ.get("KAELIA_PROVISION_SECRET", "")
+    given = request.headers.get("x-kaelia-provision", "")
+    if len(expected) < 32 or not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(404, "Not found.")
+    spec = _validated(body.spec)
+    with _in_workspace(body.workspace):
+        store = _store()
+        existing = None
+        for value in store.call("ZRANGE", store.key(INDEX), 0, -1) or []:
+            record = store.get_json(KIND, value)
+            if record and record["spec"]["name"] == spec["name"]:
+                existing = record
+                break
+        if existing:
+            existing["spec"] = spec
+            _save(store, existing)
+            agent_id = existing["id"]
+        else:
+            agent_id = create(Body(spec=spec))["id"]
+        for name, value in body.secrets.items():
+            put_secret(agent_id, name, SecretBody(value=value))
+        keys = rotate_keys(agent_id)
+        record = _record(store, agent_id)
+        return {"agent_id": agent_id, "public_key": record["public_key"], **keys}
+
+
 @public.post("/approvals")
 async def server_approval(body: ServerDecision, request: Request):
     server = _server_route(request)

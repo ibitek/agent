@@ -13,6 +13,10 @@ class DailyLimitReached(RuntimeError):
     pass
 
 
+class FundsRequired(DailyLimitReached):
+    """The workspace's Kaelia balance (or credit limit) cannot pay for the call. Handled like the daily limit."""
+
+
 def _store():
     from .store import Store, ready
     return Store() if ready() else None
@@ -68,30 +72,50 @@ def reserve(amount, store=None, category="chat"):
         _add(store, -price)
         raise DailyLimitReached(f"Today's spending limit is reached (${total - price:.2f} of ${limit:.2f}). "
                                 "No new paid call was sent. Raise it in Settings → Modes & limits.")
-    return (store, price, category)
+    # The workspace's ledger: who pays (prepaid balance, postpaid credit or the platform owner's own usage).
+    from .billing import ledger
+    try:
+        funds = ledger.hold(price, category, store)
+    except ledger.InsufficientFunds as exc:
+        _add(store, -price)
+        raise FundsRequired(str(exc) + " No paid call was sent.") from None
+    return (store, price, category, funds)
 
 
 def settle(token, actual):
     """Replace a reservation with the recorded provider cost (actual may be lower or higher)."""
     if token is None:
         return
-    store, reserved, category = token
+    store, reserved, category = token[:3]
     price = _price(actual, category)
     if price != reserved:
         _add(store, price - reserved)
+    if len(token) > 3:
+        from .billing import ledger
+        ledger.settle(token[3], price)
 
 
 def release(token):
     if token is not None:
-        store, reserved, _ = token
+        store, reserved = token[:2]
         _add(store, -reserved)
+        if len(token) > 3:
+            from .billing import ledger
+            ledger.release(token[3])
 
 
 def check(amount, store=None, category="chat"):
     """Raise when a provider ``amount`` would not fit in what is left today (no hold)."""
     store = store or _store()
+    if store is None:
+        return
+    from .billing import ledger
+    try:
+        ledger.check(_price(amount, category), store)
+    except ledger.InsufficientFunds as exc:
+        raise FundsRequired(str(exc)) from None
     limit = daily_limit()
-    if store is None or limit is None:
+    if limit is None:
         return
     spent = today(store)
     if spent + _price(amount, category) > limit:
@@ -104,3 +128,5 @@ def record(amount, store=None, category="chat"):
     store = store or _store()
     if store is not None and amount > 0:
         _add(store, _price(amount, category))
+        from .billing import ledger
+        ledger.charge(_price(amount, category), category, store=store)

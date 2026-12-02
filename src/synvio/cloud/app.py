@@ -42,6 +42,7 @@ from .skills import router as skills_router
 from .timeline import router as timeline_router
 from .agent_policy import router as agent_policy_router
 from .site_agents.service import owner as site_agents_router, public as site_agents_embed_router
+from .billing.service import router as billing_router
 from .common import JOB_SECONDS, PROJECT, estimate, greeting, limits, local_reply, model_catalog, public_error, resolve_model, safe_path
 from .store import PUBLIC, StorageUnavailable, Store, WorkspaceRequired, ready as storage_ready, reset_workspace, use_workspace
 from .setup import prepare as prepare_sandbox, saved_snapshot
@@ -57,6 +58,7 @@ app.include_router(timeline_router)
 app.include_router(agent_policy_router)
 app.include_router(site_agents_router)
 app.include_router(site_agents_embed_router)
+app.include_router(billing_router)
 app.include_router(editor_router)
 app.include_router(developer_environment_router)
 app.include_router(assistant_router)
@@ -116,13 +118,15 @@ def get_store():
 async def session_guard(request, call_next):
     # The embed API is called from other websites: no Kaelia session, its own keys, open CORS without cookies.
     embed = request.url.path.startswith("/api/embed/")
+    # Payment providers call webhooks without a session; the provider's signature authenticates them.
+    payment_webhook = request.method == "POST" and request.url.path.startswith("/api/billing/webhooks/")
     if embed and request.method == "OPTIONS":
         return _embed_cors(request, JSONResponse(None, status_code=204))
     try:
         proxy_request = request.method == "POST" and re.fullmatch(r"/api/codex-proxy/[a-f0-9]{32}/responses", request.url.path)
         render_reference = request.method in {"GET", "HEAD"} and re.fullmatch(r"/api/video-input/[a-f0-9]{48}", request.url.path)
         workspace = PUBLIC
-        if not embed and not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config", "/api/waitlist", "/api/legal/versions", "/api/pricing"}:
+        if not embed and not payment_webhook and not proxy_request and not render_reference and request.url.path not in {"/api/session", "/api/login", "/api/editor/config", "/api/waitlist", "/api/legal/versions", "/api/pricing"}:
             workspace = auth.require(request)
             auth.require_owner_for(request, workspace)
         # Everything this request stores or reads is namespaced by its workspace (the proxy sets its task's own).

@@ -49,7 +49,7 @@ export default function ChatApp(){
   const [environments,setEnvironments]=useState(false),[details,setDetails]=useState(true),[tab,setTab]=useState('preview'),[mobile,setMobile]=useState(false)
   const [previewRuntime,setPreviewRuntime]=useState({taskId:null,items:[]}),[previewNonce,setPreviewNonce]=useState(0)
   const [liveFile,setLiveFile]=useState(null)
-  const [timelineVersion,setTimelineVersion]=useState(0),[account,setAccount]=useState(null),[skillDraft,setSkillDraft]=useState(null),[github,setGithub]=useState(false)
+  const [timelineVersion,setTimelineVersion]=useState(0),[account,setAccount]=useState(()=>new URLSearchParams(location.search).has('billing')?'wallet':null),[skillDraft,setSkillDraft]=useState(null),[github,setGithub]=useState(false)
   const [collapsed,setCollapsed]=useState(true),[focusPreview,setFocusPreview]=useState(false)
   const composerInput=useRef(null)
   const bottom=useRef(null),logRef=useRef(null),loadNumber=useRef(0),dirtyFiles=useRef(false),startedRuns=useRef(new Set())

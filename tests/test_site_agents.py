@@ -470,3 +470,29 @@ def test_actions_can_read_longer_results_when_the_owner_allows_it():
     agent = Agent.model_validate(specs.validate(raw))
     assert len(actions.trim(agent.action("find_order"), "x" * 8000)) == 8000
     assert actions.trim(agent.action("refund"), "x" * 8000).endswith("[cut]")
+
+
+def test_visitors_get_a_calm_answer_when_the_owner_cannot_pay(client, site, monkeypatch):
+    agent, keys = setup_agent(client)
+    monkeypatch.setenv("KAELIA_BILLING", "enforce")
+    assert client.put("/api/billing/admin/account", json={"workspace": "owner", "mode": "prepaid"}).status_code == 200
+    started = start(client, agent, keys).json()
+    site.script = ["never sent"]
+    reply = say(client, started, "hello").json()
+    assert reply["events"][-1]["text"].startswith("I can't answer right now") and site.models == []
+
+
+def test_provisioning_needs_its_secret_and_returns_working_keys(client, site, monkeypatch):
+    body = {"spec": agent_spec(name="Synvio Workspace", allowed_origins=[]), "secrets": {"STORE_API_KEY": STORE_KEY}}
+    assert client.post("/api/embed/v1/provision", json=body).status_code == 404  # off without KAELIA_PROVISION_SECRET
+    monkeypatch.setenv("KAELIA_PROVISION_SECRET", "p" * 40)
+    assert client.post("/api/embed/v1/provision", json=body, headers={"X-Kaelia-Provision": "x" * 40}).status_code == 404
+    made = client.post("/api/embed/v1/provision", json=body, headers={"X-Kaelia-Provision": "p" * 40}).json()
+    again = client.post("/api/embed/v1/provision", json=body, headers={"X-Kaelia-Provision": "p" * 40}).json()
+    assert again["agent_id"] == made["agent_id"] and again["server_key"] != made["server_key"]  # same agent, rotated keys
+    started = client.post("/api/embed/v1/conversations", headers={"Authorization": "Bearer " + again["server_key"]},
+                          json={"agent": again["public_key"], "identity": {"sub": "1", "email": "a@b.co"}})
+    assert started.status_code == 200
+    old = client.post("/api/embed/v1/conversations", headers={"Authorization": "Bearer " + made["server_key"]},
+                      json={"agent": made["public_key"], "identity": {"sub": "1", "email": "a@b.co"}})
+    assert old.status_code == 401
