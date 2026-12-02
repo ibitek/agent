@@ -148,8 +148,9 @@ def trim(action, data):
     if isinstance(data, dict) and action.result_fields:
         data = {key: data[key] for key in action.result_fields if key in data}
     text = json.dumps(data, ensure_ascii=False, default=str) if not isinstance(data, str) else data
-    if len(text) > MAX_RESULT_CHARS:
-        text = text[:MAX_RESULT_CHARS] + " …[cut]"
+    limit = getattr(action, "result_max_chars", MAX_RESULT_CHARS)
+    if len(text) > limit:
+        text = text[:limit] + " …[cut]"
     return text
 
 

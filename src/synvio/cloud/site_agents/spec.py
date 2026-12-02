@@ -27,7 +27,7 @@ class Field_(BaseModel):
     type: Literal["string", "number", "integer", "boolean"] = "string"
     description: str = Field(default="", max_length=300)
     enum: list[str] | None = Field(default=None, max_length=50)
-    max_length: int | None = Field(default=None, ge=1, le=2000)
+    max_length: int | None = Field(default=None, ge=1, le=10000)
     minimum: float | None = None
     maximum: float | None = None
 
@@ -135,6 +135,7 @@ class Action(BaseModel):
     limit: Limit | None = None
     preview: str = Field(default="", max_length=300)  # shown on the confirmation card, e.g. "Cancel order {input.order_id}"
     result_fields: list[str] = Field(default_factory=list, max_length=40)
+    result_max_chars: int = Field(default=4000, ge=500, le=12000)  # how much of the API's answer the model reads
 
     @field_validator("name")
     @classmethod

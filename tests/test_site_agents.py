@@ -461,3 +461,12 @@ def test_the_sites_server_gets_turn_costs_and_action_arguments(client, site):
     visitor = start(client, agent, keys).json()
     site.script = ["Hello"]
     assert "turn_cost_usd" not in say(client, visitor, "hi").json()  # visitors never see costs
+
+
+def test_actions_can_read_longer_results_when_the_owner_allows_it():
+    raw = agent_spec()
+    raw["actions"][0]["result_fields"] = []
+    raw["actions"][0]["result_max_chars"] = 9000
+    agent = Agent.model_validate(specs.validate(raw))
+    assert len(actions.trim(agent.action("find_order"), "x" * 8000)) == 8000
+    assert actions.trim(agent.action("refund"), "x" * 8000).endswith("[cut]")
