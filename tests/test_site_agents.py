@@ -441,3 +441,23 @@ def test_page_context_reaches_the_model_as_unverified_hints(client, site):
     too_big = client.post(f"/api/embed/v1/conversations/{started['conversation_id']}/messages",
                           headers={"Origin": SHOP, "Authorization": "Bearer " + started["token"]}, json={"text": "x", "context": {"a": "b" * 3000}})
     assert too_big.status_code == 422
+
+
+def test_the_sites_server_gets_turn_costs_and_action_arguments(client, site):
+    agent, keys = setup_agent(client)
+    server = {"Authorization": "Bearer " + keys["server_key"]}
+    started = client.post("/api/embed/v1/conversations", headers=server,
+                          json={"agent": agent["public_key"], "identity": {"sub": "7", "email": "a@b.co"}}).json()
+    site.script = [{"tool": "cancel_order", "args": {"order_number": "9"}}, "Confirm?"]
+    view = client.post(f"/api/embed/v1/conversations/{started['conversation_id']}/messages", headers=server, json={"text": "cancel 9"}).json()
+    assert float(view["turn_cost_usd"]) > 0 and view["cost_usd"] == view["turn_cost_usd"]
+    card = next(event for event in view["events"] if event["type"] == "confirmation_required")
+    assert card["arguments"] == {"order_number": "9"}
+    site.script = ["Cancelled."]
+    done = client.post(f"/api/embed/v1/conversations/{started['conversation_id']}/confirm", headers=server,
+                       json={"pending_id": view["pending"]["id"], "accept": True}).json()
+    action = next(event for event in done["events"] if event["type"] == "action")
+    assert action["arguments"] == {"order_number": "9"} and float(done["turn_cost_usd"]) > 0
+    visitor = start(client, agent, keys).json()
+    site.script = ["Hello"]
+    assert "turn_cost_usd" not in say(client, visitor, "hi").json()  # visitors never see costs

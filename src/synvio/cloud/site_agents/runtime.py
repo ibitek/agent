@@ -225,14 +225,14 @@ def _run_call(ctx, conversation, call, step_id):
     decision, reason = action_runner.decide(action, args, conversation["identity"])
     if decision == "deny":
         _tool_result(conversation, call_id, f"Not allowed: {reason}")
-        _event(conversation, "action", action=name, status="refused", detail=reason)
+        _event(conversation, "action", action=name, status="refused", detail=reason, arguments=args)
         return False
     if decision in {"confirm", "approve"}:
         pending = {"id": secrets.token_hex(8), "kind": decision, "action": name, "args": args, "tool_call_id": call_id,
                    "preview": action_runner.preview(action, args), "created_at": time.time()}
         conversation["pending"] = pending
         _event(conversation, "confirmation_required" if decision == "confirm" else "approval_pending",
-               pending_id=pending["id"], action=name, preview=pending["preview"])
+               pending_id=pending["id"], action=name, preview=pending["preview"], arguments=args)
         if decision == "approve" and ctx.notify:
             ctx.notify({"type": "approval_requested", "conversation_id": conversation["id"], "pending_id": pending["id"],
                         "action": name, "arguments": args, "preview": pending["preview"], "identity": conversation["identity"]})
@@ -247,7 +247,8 @@ def _execute(ctx, conversation, action, args, call_id, idempotency_key):
     except action_runner.ActionError as exc:
         outcome = {"ok": False, "status": None, "result": f"Not run: {exc}"}
     _tool_result(conversation, call_id, outcome["result"] if outcome["ok"] else f"Failed: {outcome['result']}")
-    _event(conversation, "action", action=action.name, status="done" if outcome["ok"] else "failed", http_status=outcome["status"])
+    # The model's arguments are shown to the conversation (e.g. a drafted reply); bound identity values are not in them.
+    _event(conversation, "action", action=action.name, status="done" if outcome["ok"] else "failed", http_status=outcome["status"], arguments=args)
     _audit(ctx, conversation, action.name, args, outcome)
 
 
@@ -322,7 +323,7 @@ def respond(ctx, conversation, text, images=None, context=None):
     pending = conversation.get("pending")
     if pending:
         _tool_result(conversation, pending["tool_call_id"], "The visitor did not confirm; they wrote a new message instead. Do not run it.")
-        _event(conversation, "action", action=pending["action"], status="declined")
+        _event(conversation, "action", action=pending["action"], status="declined", arguments=pending["args"])
         conversation["pending"] = None
     content = text[:4000]
     if context:
@@ -348,14 +349,14 @@ def decide(ctx, conversation, pending_id, accept, decided_by):
     if not accept or not action:
         who = "the visitor" if decided_by == "visitor" else "the team"
         _tool_result(conversation, pending["tool_call_id"], f"Declined by {who}. Do not run it.")
-        _event(conversation, "action", action=pending["action"], status="declined", by=decided_by)
+        _event(conversation, "action", action=pending["action"], status="declined", by=decided_by, arguments=pending["args"])
         _audit(ctx, conversation, pending["action"], pending["args"], {"ok": False, "status": "declined"}, decided_by)
     else:
         # Re-check at execution time: the agent's rules may have changed since the card was shown.
         decision, reason = action_runner.decide(action, pending["args"], conversation["identity"])
         if decision == "deny" or (decision == "approve" and decided_by == "visitor"):
             _tool_result(conversation, pending["tool_call_id"], f"Not allowed: {reason or 'it needs approval from the team.'}")
-            _event(conversation, "action", action=action.name, status="refused", detail=reason)
+            _event(conversation, "action", action=action.name, status="refused", detail=reason, arguments=pending["args"])
         else:
             _execute(ctx, conversation, action, pending["args"], pending["tool_call_id"], f"{conversation['id']}:{pending['id']}")
     conversation["turns"] += 1

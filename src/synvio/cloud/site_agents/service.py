@@ -456,13 +456,23 @@ def _track_approval(store, record, conversation):
         store.call("ZREM", store.key(APPROVALS), member)
 
 
-def _decide(store, record, conversation_id, pending_id, accept, decided_by):
+def _with_cost(view, before, conversation, by):
+    """The site's server (server key) learns what each request cost at Kaelia's prices, to bill its own customers."""
+    if by == "server":
+        from decimal import Decimal
+        view["turn_cost_usd"] = _customer_price(Decimal(conversation["spent_usd"]) - Decimal(before))
+        view["cost_usd"] = _customer_price(conversation["spent_usd"])
+    return view
+
+
+def _decide(store, record, conversation_id, pending_id, accept, decided_by, by=None):
     conversation = runtime.load(store, conversation_id)
     if not conversation or conversation["agent_id"] != record["id"]:
         raise HTTPException(404, "Conversation not found.")
     pending = conversation.get("pending")
     if pending and decided_by == "visitor" and pending["kind"] != "confirm":
         raise HTTPException(403, "This action needs approval from the team.")
+    before = conversation["spent_usd"]
     try:
         runtime.decide(_context(store, record), conversation, pending_id, accept, decided_by)
     except LookupError as exc:
@@ -472,7 +482,7 @@ def _decide(store, record, conversation_id, pending_id, accept, decided_by):
     finally:
         runtime.save(store, conversation)
         _track_approval(store, record, conversation)
-    return runtime.public_view(conversation)
+    return _with_cost(runtime.public_view(conversation), before, conversation, by)
 
 
 # ---------------------------------------------------------------- public embed API
@@ -652,6 +662,7 @@ def _send(workspace, agent_id, conversation_id, body, by):
             runtime.save(store, conversation)
             return runtime.public_view(conversation)
         images = body.images if record["spec"].get("accept_images", True) else []
+        before = conversation["spent_usd"]
         try:
             runtime.respond(_context(store, record), conversation, body.text, images, body.context)
         except RuntimeError as exc:
@@ -659,7 +670,7 @@ def _send(workspace, agent_id, conversation_id, body, by):
         finally:
             runtime.save(store, conversation)
             _track_approval(store, record, conversation)
-        return runtime.public_view(conversation)
+        return _with_cost(runtime.public_view(conversation), before, conversation, by)
 
 
 @public.post("/conversations/{conversation_id}/confirm")
@@ -670,7 +681,8 @@ async def confirm(conversation_id: str, body: Confirm, request: Request):
     def work():
         with _in_workspace(workspace):
             store = _store()
-            return _decide(store, _record(store, agent_id), conversation_id, body.pending_id, body.accept, "visitor")
+            # The site's server may relay its user's confirmation (by = "server"); either way it counts as the visitor's.
+            return _decide(store, _record(store, agent_id), conversation_id, body.pending_id, body.accept, "visitor", by)
     return await asyncio.to_thread(work)
 
 
@@ -695,5 +707,5 @@ async def server_approval(body: ServerDecision, request: Request):
         with _in_workspace(workspace):
             store = _store()
             return _decide(store, _record(store, agent_id), body.conversation_id, body.pending_id, body.approve,
-                           f"server:{body.decided_by}")
+                           f"server:{body.decided_by}", "server")
     return await asyncio.to_thread(work)
