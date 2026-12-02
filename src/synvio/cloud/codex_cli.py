@@ -141,7 +141,8 @@ async def run_async(store,task,baseline):
     from vercel import sandbox
     from vercel.sandbox import NetworkPolicy, SandboxResources, SnapshotSource
     started=time.monotonic()
-    origin=os.environ.get('SYNVIO_PUBLIC_URL','https://agents.synviocore.xyz').rstrip('/')
+    from .common import public_origin
+    origin=public_origin()
     if urlsplit(origin).scheme!='https': raise ValueError('Codex requires the public HTTPS SYNVIO address.')
     store.checkpoint(task['id'], {'version': 2, 'codex_cli': True}, baseline)
     browser=task.get('model_id','').startswith('codex-browser:')

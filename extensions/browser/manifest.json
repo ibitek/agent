@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kaelia Local Browser",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minimum_chrome_version": "120",
   "description": "Share one browser tab with your Kaelia workspace.",
   "permissions": [
@@ -18,11 +18,13 @@
     "default_popup": "popup.html"
   },
   "host_permissions": [
+    "https://usekaelia.xyz/*",
     "https://agents.synviocore.xyz/*"
   ],
   "content_scripts": [
     {
       "matches": [
+        "https://usekaelia.xyz/*",
         "https://agents.synviocore.xyz/*"
       ],
       "js": [

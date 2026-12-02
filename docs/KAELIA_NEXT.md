@@ -29,7 +29,7 @@ Aktualizacja 17 listopada 2026: użytkownik wznowił pracę. Ukończono etap nat
 - resume_checkpoint nie jest zwracany przez publiczny odczyt zadania ani historię. Recovery pobiera go wewnętrznie.
 - Potwierdzone odrzucenia żądania przez OpenAI zwalniają rezerwację; timeout i błędy serwera zachowują nieznany koszt i blokują automatyczne powtórzenie.
 - Pauza przed wykonaniem operacji zachowuje pending_action; checkpoint wskazuje model protokołu. Próba użycia stanu innego modelu jest odrzucana przed wywołaniem.
-- Marka Kaelia pozostaje na agents.synviocore.xyz. Starsze adaptery i Codex CLI zachowują własne ścieżki.
+- Kaelia działa pod usekaelia.xyz (dawniej agents.synviocore.xyz). Starsze adaptery i Codex CLI zachowują własne ścieżki.
 
 ## Ochrona przed pętlami — wykonawca web/app/source
 

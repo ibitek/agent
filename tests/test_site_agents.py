@@ -314,3 +314,11 @@ def test_the_team_replies_in_the_widget_after_a_handoff(client, site):
 def test_the_model_is_told_about_limits_so_it_does_not_promise_too_much():
     description = Agent.model_validate(TEMPLATE).action("refund").tool()["function"]["description"]
     assert "above 50, a staff member must approve" in description and "above 500 is not allowed" in description
+
+
+def test_links_use_the_canonical_address_not_a_redirecting_one(client, site, monkeypatch):
+    monkeypatch.delenv("SYNVIO_PUBLIC_URL", raising=False)
+    agent, _ = setup_agent(client)
+    assert agent["embed"].startswith('<script src="https://usekaelia.xyz/embed/kaelia-agent.js"')
+    monkeypatch.setenv("SYNVIO_PUBLIC_URL", "https://kaelia.example.com/")
+    assert client.get(f"/api/site-agents/{agent['id']}").json()["embed"].startswith('<script src="https://kaelia.example.com/embed/')

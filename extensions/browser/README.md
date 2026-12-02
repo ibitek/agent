@@ -1,6 +1,6 @@
 # Kaelia Local Browser
 
-Early preview for desktop Chrome and Edge. Works with `https://agents.synviocore.xyz`.
+Early preview for desktop Chrome and Edge. Works with `https://usekaelia.xyz` (and the former `https://agents.synviocore.xyz`).
 
 1. Open **Extensions â†’ Manage extensions** and enable developer mode.
 2. Choose **Load unpacked** and select this folder.

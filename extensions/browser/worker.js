@@ -1,7 +1,8 @@
 import { tabControls } from "./tab-controls.js";
 
-const workspacePattern = chrome.runtime.getManifest().host_permissions[0];
-const workspaceOrigin = workspacePattern.slice(0, -2);
+// Kaelia's addresses: usekaelia.xyz, and the former agents.synviocore.xyz while it still serves the workspace.
+const workspacePatterns = chrome.runtime.getManifest().host_permissions;
+const workspaceOrigins = workspacePatterns.map(pattern => pattern.slice(0, -2));
 const lifetime = 10 * 60 * 1000;
 let queue = Promise.resolve();
 
@@ -25,7 +26,7 @@ function respond(work, callback) {
 
 chrome.runtime.onMessage.addListener((message, sender, callback) => {
   if (sender.id !== chrome.runtime.id) return;
-  if (sender.origin === workspaceOrigin && sender.frameId === 0 && sender.tab?.id && sender.documentId) {
+  if (workspaceOrigins.includes(sender.origin) && sender.frameId === 0 && sender.tab?.id && sender.documentId) {
     return respond(() => workspaceAction(message, sender), callback);
   }
   if (sender.url !== chrome.runtime.getURL("popup.html")) return;
@@ -41,10 +42,10 @@ chrome.runtime.onMessage.addListener((message, sender, callback) => {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         const target = tab?.id;
         const origin = new URL(tab?.url || "about:blank").origin;
-        if (!target || !origin.startsWith("https://") || origin === workspaceOrigin) {
+        if (!target || !origin.startsWith("https://") || workspaceOrigins.includes(origin)) {
           throw new Error("Open the HTTPS page you want to share, then use the extension there.");
         }
-        const workspaces = await chrome.tabs.query({ currentWindow: true, url: workspacePattern });
+        const workspaces = await chrome.tabs.query({ currentWindow: true, url: workspacePatterns });
         const workspace = workspaces.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
         if (!workspace?.id) throw new Error("Open Kaelia in this browser window before sharing a tab.");
         await dismiss(previous);

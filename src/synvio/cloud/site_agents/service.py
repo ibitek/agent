@@ -85,7 +85,8 @@ def _customer_price(provider):
 
 
 def embed_snippet(record):
-    return (f'<script src="https://app.usekaelia.xyz/embed/kaelia-agent.js" data-agent="{record["public_key"]}" async></script>')
+    from ..common import public_origin
+    return f'<script src="{public_origin()}/embed/kaelia-agent.js" data-agent="{record["public_key"]}" async></script>'
 
 
 def _route(kind, value):

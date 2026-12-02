@@ -158,7 +158,8 @@ async def submit_saved_render(store, job_key, job, payload, *, resuming=False):
 
 
 def reference_url(store, data):
-    origin = os.environ.get("SYNVIO_PUBLIC_URL", "https://agents.synviocore.xyz").rstrip("/")
+    from .common import public_origin
+    origin = public_origin()
     parsed = urlsplit(origin)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
         raise HTTPException(503, "Video references require the configured public HTTPS address of Kaelia.")

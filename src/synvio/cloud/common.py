@@ -11,6 +11,14 @@ MODELS = {"openai:low": "gpt-4o-mini", "openai:medium": "gpt-4o", "openai:high":
 MODELS.update({"openai:gpt-4.1-mini": "gpt-4.1-mini", "openai:gpt-4.1": "gpt-4.1"})
 MODELS.update({'openai:gpt-6.1-sol':'gpt-6.1-sol','openai:gpt-6-astra':'gpt-6-astra',
                'codex-browser:gpt-6.1-sol':'gpt-6.1-sol','codex:gpt-6.1-sol':'gpt-6.1-sol','codex:gpt-6-astra':'gpt-6-astra'})
+# Kaelia's public address for links that outside services call back (Codex proxy, video references, the embed
+# widget). usekaelia.xyz is canonical; app.usekaelia.xyz and www redirect to it, agents.synviocore.xyz is the old one.
+PUBLIC_URL = "https://usekaelia.xyz"
+
+
+def public_origin():
+    return (os.environ.get("SYNVIO_PUBLIC_URL") or PUBLIC_URL).rstrip("/")
+
 AUTO_MODEL = "auto"
 AUTO_CODEX_MODEL = "gpt-6.1-sol"
 PROJECT = "project"

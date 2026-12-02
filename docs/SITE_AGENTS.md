@@ -50,7 +50,7 @@ Agent ma swobodę w tym, *jak* pomaga. To, *co* może zrobić, wymusza serwer, n
 ### 3.1 Widget (jedna linijka)
 
 ```html
-<script src="https://app.usekaelia.xyz/embed/kaelia-agent.js" data-agent="kpk_..." async></script>
+<script src="https://usekaelia.xyz/embed/kaelia-agent.js" data-agent="kpk_..." async></script>
 ```
 
 Dodaj domenę strony w **Allowed sites**. Widget działa w Shadow DOM (style strony go nie psują), jest dostępny z klawiatury (Esc zamyka), na telefonie otwiera się na cały ekran, zmniejsza zdjęcia przed wysłaniem i pamięta rozmowę w karcie przeglądarki.
@@ -93,12 +93,12 @@ Wymagania: `sub`, `aud` = klucz publiczny agenta, `exp` najwyżej 24 h. Do agent
 Każdy kanał, którego nie obsługuje widget, rozmawia z agentem przez API z kluczem serwerowym. Tożsamość podaje serwer, bo to on wie, kto pisze:
 
 ```bash
-curl https://app.usekaelia.xyz/api/embed/v1/conversations \
+curl https://usekaelia.xyz/api/embed/v1/conversations \
   -H "Authorization: Bearer ksk_..." -H "Content-Type: application/json" \
   -d '{"agent":"kpk_...","channel":"whatsapp","identity":{"sub":"48600111222","email":"ana@example.com"}}'
 # → {"conversation_id": "...", "token": "kct_...", "events": [...]}
 
-curl https://app.usekaelia.xyz/api/embed/v1/conversations/<id>/messages \
+curl https://usekaelia.xyz/api/embed/v1/conversations/<id>/messages \
   -H "Authorization: Bearer ksk_..." -d '{"text":"Anuluj zamówienie 1042"}'
 ```
 
@@ -200,6 +200,7 @@ Kolejność: (1) akcje zmieniające dane w Commerce Gateway, (2) Copilot pracown
 
 ## 9. Ograniczenia i dalsze kroki
 
+- Adres w kodzie to `https://usekaelia.xyz` (kanoniczny). Nie używaj `app.usekaelia.xyz` ani `www`: przekierowują (308), a przeglądarki nie przepuszczają przekierowań w zapytaniach CORS, więc widget by nie działał.
 - Wymagane w Vercelu: `KAELIA_VAULT_KEY` (32+ losowe znaki). Bez niego API agentów odpowiada 503. Zmiana klucza unieważnia zapisane sekrety i tokeny rozmów.
 - Edytor akcji to na razie JSON. Następnie: kreator akcji i import specyfikacji OpenAPI.
 - Ochrona przed adresami prywatnymi sprawdza DNS przed wywołaniem. Pełna ochrona przed DNS rebinding wymaga przypięcia adresu IP w połączeniu (do zrobienia).

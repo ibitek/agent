@@ -1,11 +1,11 @@
 /*! Kaelia site agent widget · https://usekaelia.xyz
  *
- *  <script src="https://app.usekaelia.xyz/embed/kaelia-agent.js" data-agent="kpk_..." async></script>
+ *  <script src="https://usekaelia.xyz/embed/kaelia-agent.js" data-agent="kpk_..." async></script>
  *
  *  Optional attributes:
  *    data-identity-endpoint="/api/kaelia-token"  your endpoint returning {"token": "<signed identity JWT>"} for the signed-in user
  *    data-open="true"                             open on load
- *    data-api="https://app.usekaelia.xyz"         API origin (defaults to where this script is served from)
+ *    data-api="https://usekaelia.xyz"         API origin (defaults to where this script is served from)
  *
  *  JavaScript API (window.KaeliaAgent):
  *    identify(tokenOrAsyncFunction)  sign the visitor in before the conversation starts (or call reset() after login/logout)

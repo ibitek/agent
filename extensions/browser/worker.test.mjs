@@ -22,7 +22,7 @@ test('a shared tab binds to the configured workspace and revokes access across o
     tabs: {
       query: async filter => {
         if (filter.active) return [{ id: 5, url: targetUrl }]
-        assert.equal(filter.url, origin + '/*')
+        assert.deepEqual(filter.url, [origin + '/*'])
         return [{ id: 2, lastAccessed: 1 }, { id: 3, lastAccessed: 2 }]
       },
       get: async () => ({ id: 5, url: targetUrl }),
