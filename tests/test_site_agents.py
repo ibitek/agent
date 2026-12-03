@@ -496,3 +496,42 @@ def test_provisioning_needs_its_secret_and_returns_working_keys(client, site, mo
     old = client.post("/api/embed/v1/conversations", headers={"Authorization": "Bearer " + made["server_key"]},
                       json={"agent": made["public_key"], "identity": {"sub": "1", "email": "a@b.co"}})
     assert old.status_code == 401
+
+
+def test_the_sites_server_lists_a_persons_threads_and_long_ones_are_compacted(client, site, monkeypatch):
+    from synvio.cloud.site_agents import runtime
+    monkeypatch.setattr(runtime, "COMPACT_AT", 8)
+    monkeypatch.setattr(runtime, "KEEP_RECENT", 2)
+    agent, keys = setup_agent(client)
+    server = {"Authorization": "Bearer " + keys["server_key"]}
+
+    def begin(sub, channel="workspace-page"):
+        return client.post("/api/embed/v1/conversations", headers=server,
+                           json={"agent": agent["public_key"], "identity": {"sub": sub, "email": f"{sub}@example.com"}, "channel": channel}).json()
+    mine, other, unused = begin("42"), begin("7"), begin("42")
+    for text in ["  Returns   policy?", "And shipping?", "And invoices?", "One more"]:
+        site.script = ["Answer."]
+        assert client.post(f"/api/embed/v1/conversations/{mine['conversation_id']}/messages", headers=server, json={"text": text}).status_code == 200
+    site.script = ["Hi."]
+    client.post(f"/api/embed/v1/conversations/{other['conversation_id']}/messages", headers=server, json={"text": "Hello"})
+
+    listed = client.get("/api/embed/v1/conversations", headers=server, params={"identity": "42"}).json()["conversations"]
+    assert [row["id"] for row in listed] == [mine["conversation_id"]]  # never someone else's, never an empty one
+    assert listed[0]["title"] == "Returns policy?" and listed[0]["channel"] == "workspace-page"
+    assert client.get("/api/embed/v1/conversations", headers=server, params={"identity": "42", "channel": "workspace"}).json()["conversations"] == []
+    assert client.get("/api/embed/v1/conversations", params={"identity": "42"}).status_code == 401
+    assert client.get(f"/api/embed/v1/conversations/{other['conversation_id']}", headers=server, params={"identity": "42"}).status_code == 404
+    assert client.post(f"/api/embed/v1/conversations/{other['conversation_id']}/messages", headers=server,
+                       params={"identity": "42"}, json={"text": "x"}).status_code == 404
+    opened = client.get(f"/api/embed/v1/conversations/{mine['conversation_id']}", headers=server, params={"identity": "42"}).json()
+    assert [e["text"] for e in opened["events"] if e.get("role") == "user"][0] == "  Returns   policy?"
+
+    # greeting + 4 turns + the new message = 10 > 8: this turn first folds the older ones into a summary
+    site.script = ["SUMMARY: asks about returns, shipping, invoices.", "Answer."]
+    client.post(f"/api/embed/v1/conversations/{mine['conversation_id']}/messages", headers=server, json={"text": "Last"})
+    summary_call, answer_call = site.models[-2], site.models[-1]
+    assert summary_call["tools"] is None and "Returns" in summary_call["messages"][1].content
+    assert "SUMMARY: asks about returns" in answer_call["messages"][0].content
+    shown = [m.content for m in answer_call["messages"][1:]]
+    assert answer_call["messages"][1].role == "user" and not any("Returns" in text for text in shown)
+    assert client.get("/api/embed/v1/conversations", headers=server, params={"identity": "42"}).json()["conversations"][0]["compacted"] is True

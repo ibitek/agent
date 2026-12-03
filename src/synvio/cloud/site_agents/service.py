@@ -10,7 +10,8 @@ Owner API (signed in to Kaelia, scoped to the workspace by the session):
 Public embed API (no Kaelia session; CORS open, authorised per request):
   GET  /api/embed/v1/agents/{public_key}         widget configuration (allowed origins only)
   POST /api/embed/v1/conversations               start: public key + Origin (+ identity token), or server key + identity
-  GET  /api/embed/v1/conversations/{cid}         new events since ?after=
+  GET  /api/embed/v1/conversations?identity=     one signed-in person's threads (server key)
+  GET  /api/embed/v1/conversations/{cid}         new events since ?after= (server key: &identity= checks the owner)
   POST /api/embed/v1/conversations/{cid}/messages
   POST /api/embed/v1/conversations/{cid}/confirm visitor confirms or declines a card
   POST /api/embed/v1/approvals                   the site's server approves or declines (server key)
@@ -624,18 +625,51 @@ def _conversation_request(request, conversation_id):
     raise HTTPException(401, "Missing conversation token.")
 
 
+@public.get("/conversations")
+def server_conversations(request: Request, identity: str, channel: str | None = None, limit: int = 30):
+    """The site's server lists one signed-in person's conversations (newest first) as threads to come back to."""
+    server = _server_route(request)
+    if not server:
+        raise HTTPException(401, "Use the server key.")
+    if not 0 < len(identity) <= 200:
+        raise HTTPException(422, "Give the person's identity sub.")
+    workspace, agent_id = server
+    rows = []
+    with _in_workspace(workspace):
+        store = _store()
+        key = store.key("site-conversations-by", f"{agent_id}:{identity}")
+        for conversation_id in store.call("ZREVRANGE", key, 0, 199) or []:
+            conversation = runtime.load(store, conversation_id)
+            if not conversation:
+                store.call("ZREM", key, conversation_id)  # expired
+                continue
+            if conversation["agent_id"] != agent_id or str(conversation["identity"].get("sub")) != identity or not conversation.get("title"):
+                continue
+            if channel and conversation.get("channel") != channel:
+                continue
+            rows.append({"id": conversation["id"], "title": conversation["title"], "channel": conversation.get("channel"),
+                         "org": conversation["identity"].get("org"), "turns": conversation["turns"], "status": conversation["status"],
+                         "compacted": bool(conversation.get("summary")), "created_at": conversation["created_at"],
+                         "updated_at": conversation["updated_at"]})
+            if len(rows) >= max(1, min(limit, 100)):
+                break
+    return {"conversations": rows}
+
+
 @public.get("/conversations/{conversation_id}")
-def poll(conversation_id: str, request: Request, after: int = 0):
-    workspace, agent_id, _ = _conversation_request(request, conversation_id)
+def poll(conversation_id: str, request: Request, after: int = 0, identity: str | None = None):
+    workspace, agent_id, by = _conversation_request(request, conversation_id)
     with _in_workspace(workspace):
         conversation = runtime.load(_store(), conversation_id)
         if not conversation or conversation["agent_id"] != agent_id:
+            raise HTTPException(404, "Conversation not found.")
+        if by == "server" and identity is not None and str(conversation["identity"].get("sub")) != identity:
             raise HTTPException(404, "Conversation not found.")
         return runtime.public_view(conversation, max(0, after))
 
 
 @public.post("/conversations/{conversation_id}/messages")
-async def send(conversation_id: str, body: Send, request: Request):
+async def send(conversation_id: str, body: Send, request: Request, identity: str | None = None):
     workspace, agent_id, by = _conversation_request(request, conversation_id)
     _limited(f"site-msg:{conversation_id}", 40, 600)
     if body.context is not None and len(json.dumps(body.context, ensure_ascii=False)) > 2000:
@@ -643,16 +677,18 @@ async def send(conversation_id: str, body: Send, request: Request):
     for image in body.images:
         if len(image) > MAX_IMAGE or not IMAGE.fullmatch(image):
             raise HTTPException(422, "Images must be PNG, JPEG or WebP under 1.5 MB.")
-    return await asyncio.to_thread(_send, workspace, agent_id, conversation_id, body, by)
+    return await asyncio.to_thread(_send, workspace, agent_id, conversation_id, body, by, identity)
 
 
-def _send(workspace, agent_id, conversation_id, body, by):
+def _send(workspace, agent_id, conversation_id, body, by, identity=None):
     with _in_workspace(workspace):
         store = _store()
         record = _record(store, agent_id)
         conversation = runtime.load(store, conversation_id)
         if not conversation or conversation["agent_id"] != agent_id:
             raise HTTPException(404, "Conversation not found.")
+        if by == "server" and identity is not None and str(conversation["identity"].get("sub")) != identity:
+            raise HTTPException(404, "Conversation not found.")  # the site's server says whose thread this must be
         if not record["spec"].get("enabled", True):
             raise HTTPException(404, "Agent not found.")
         if conversation["status"] == "handoff":
