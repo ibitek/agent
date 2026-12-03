@@ -15,13 +15,18 @@ def validate_images(images):
         if not isinstance(value, str) or len(value) > 1_400_000:
             raise ValueError("Each image must be at most 1 MB.")
         header, separator, encoded = value.partition(",")
-        if not separator or header not in {"data:image/png;base64", "data:image/jpeg;base64"}:
-            raise ValueError("Use a PNG or JPEG image, not a remote URL.")
+        if not separator or header not in {"data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64"}:
+            raise ValueError("Use a PNG, JPEG or WebP image, not a remote URL.")
         try:
             raw = base64.b64decode(encoded, validate=True)
         except (ValueError, binascii.Error) as exc:
             raise ValueError("Invalid image encoding.") from exc
-        valid = raw.startswith(b"\x89PNG\r\n\x1a\n") if "png" in header else raw.startswith(b"\xff\xd8\xff")
+        if "png" in header:
+            valid = raw.startswith(b"\x89PNG\r\n\x1a\n")
+        elif "webp" in header:
+            valid = raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+        else:
+            valid = raw.startswith(b"\xff\xd8\xff")
         if not valid or len(raw) > 1_048_576:
             raise ValueError("Invalid image format or image exceeds 1 MB.")
     return images

@@ -497,7 +497,7 @@ class Start(BaseModel):
 
 class Send(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
-    images: list[str] = Field(default_factory=list, max_length=3)
+    images: list[str] = Field(default_factory=list, max_length=2)  # what the model step accepts (images.validate_images)
     # What the visitor is looking at (page, cart, open ticket). Shown to the model as unverified hints.
     context: dict | None = None
 
@@ -703,6 +703,8 @@ def _send(workspace, agent_id, conversation_id, body, by, identity=None):
             runtime.respond(_context(store, record), conversation, body.text, images, body.context)
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
+        except ValueError as exc:  # an image the model step refuses (format, size, a model without vision)
+            raise HTTPException(422, str(exc)) from None
         finally:
             runtime.save(store, conversation)
             _track_approval(store, record, conversation)

@@ -89,3 +89,11 @@ def test_truncated_json_is_not_executed_and_feedback_allows_recovery():
     assert store.saved['files','a']['index.html'] == '<h1>Complete</h1>'
     assert store.result['report']['success']
     assert any(item['event']=='model_response_invalid' for item in store.events)
+
+
+def test_webp_screenshots_are_accepted_and_checked():
+    webp = 'data:image/webp;base64,' + base64.b64encode(b'RIFF\x10\x00\x00\x00WEBPVP8 ' + b'x' * 50).decode()
+    assert validate_images([webp]) == [webp]
+    fake = 'data:image/webp;base64,' + base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'x' * 50).decode()
+    with pytest.raises(ValueError):
+        validate_images([fake])
