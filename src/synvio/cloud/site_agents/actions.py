@@ -10,6 +10,7 @@ Safety rules that do not depend on the model:
 import ipaddress
 import json
 import os
+import re
 import socket
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -154,6 +155,26 @@ def trim(action, data):
     return text
 
 
+SHOW_TEXT = 200
+
+
+def shown(data):
+    """What the API asks to show the person in the conversation (an image link, a title), or None.
+
+    Only `show` in a JSON object answer: https image URL up to 2000 characters, kind and title as short text."""
+    show = data.get("show") if isinstance(data, dict) else None
+    if not isinstance(show, dict):
+        return None
+    value = {}
+    image = show.get("image")
+    if isinstance(image, str) and len(image) <= 2000 and image.startswith("https://") and not re.search(r"\s", image):
+        value["image"] = image
+    for key in ("kind", "title"):
+        if isinstance(show.get(key), str) and show[key].strip():
+            value[key] = show[key].strip()[:SHOW_TEXT]
+    return value if value.get("image") else None
+
+
 def execute(action, args, identity, secrets_, idempotency_key=None, transport=None):
     """{"ok", "status", "result"}; raises ActionError when refused before sending."""
     method, url, headers, payload = build(action, args, identity, secrets_)
@@ -164,7 +185,7 @@ def execute(action, args, identity, secrets_, idempotency_key=None, transport=No
     if idempotency_key and action.effect == "write":
         headers["Idempotency-Key"] = idempotency_key
     try:
-        with httpx.Client(timeout=TIMEOUT, follow_redirects=False, transport=transport) as client:
+        with httpx.Client(timeout=getattr(action, "timeout_seconds", TIMEOUT), follow_redirects=False, transport=transport) as client:
             response = client.request(method, url, headers=headers, json=payload)
     except httpx.HTTPError as exc:
         return {"ok": False, "status": None, "result": f"The site's API did not respond ({type(exc).__name__})."}
@@ -174,7 +195,10 @@ def execute(action, args, identity, secrets_, idempotency_key=None, transport=No
     except ValueError:
         data = body.decode("utf-8", "replace")
     ok = 200 <= response.status_code < 300
-    return {"ok": ok, "status": response.status_code, "result": trim(action, data) if ok else f"HTTP {response.status_code}: {trim(action, data)[:600]}"}
+    outcome = {"ok": ok, "status": response.status_code, "result": trim(action, data) if ok else f"HTTP {response.status_code}: {trim(action, data)[:600]}"}
+    if ok and (show := shown(data)):
+        outcome["show"] = show
+    return outcome
 
 
 def decide(action, args, identity):

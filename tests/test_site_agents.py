@@ -472,6 +472,18 @@ def test_actions_can_read_longer_results_when_the_owner_allows_it():
     assert actions.trim(agent.action("refund"), "x" * 8000).endswith("[cut]")
 
 
+def test_actions_can_show_an_image_and_take_longer():
+    raw = agent_spec()
+    raw["actions"][0]["timeout_seconds"] = 90
+    agent = Agent.model_validate(specs.validate(raw))
+    assert agent.action("find_order").timeout_seconds == 90 and agent.action("refund").timeout_seconds == 15
+    good = {"show": {"image": "https://cdn.example/a.webp?token=1", "kind": "logo", "title": "x" * 500}, "note": "made"}
+    assert actions.shown(good) == {"image": "https://cdn.example/a.webp?token=1", "kind": "logo", "title": "x" * 200}
+    for bad in ({"show": {"image": "http://cdn.example/a.png"}}, {"show": {"image": "javascript:alert(1)"}}, {"show": {"image": "https://a b"}},
+                {"show": {"title": "no image"}}, {"show": "https://cdn.example/a.png"}, "text", [1]):
+        assert actions.shown(bad) is None
+
+
 def test_visitors_get_a_calm_answer_when_the_owner_cannot_pay(client, site, monkeypatch):
     agent, keys = setup_agent(client)
     monkeypatch.setenv("KAELIA_BILLING", "enforce")

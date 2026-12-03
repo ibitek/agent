@@ -136,6 +136,7 @@ class Action(BaseModel):
     preview: str = Field(default="", max_length=300)  # shown on the confirmation card, e.g. "Cancel order {input.order_id}"
     result_fields: list[str] = Field(default_factory=list, max_length=40)
     result_max_chars: int = Field(default=4000, ge=500, le=12000)  # how much of the API's answer the model reads
+    timeout_seconds: int = Field(default=15, ge=5, le=120)  # slow work such as generating an image needs longer
 
     @field_validator("name")
     @classmethod

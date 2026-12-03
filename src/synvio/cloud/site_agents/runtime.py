@@ -311,7 +311,9 @@ def _execute(ctx, conversation, action, args, call_id, idempotency_key):
         outcome = {"ok": False, "status": None, "result": f"Not run: {exc}"}
     _tool_result(conversation, call_id, outcome["result"] if outcome["ok"] else f"Failed: {outcome['result']}")
     # The model's arguments are shown to the conversation (e.g. a drafted reply); bound identity values are not in them.
-    _event(conversation, "action", action=action.name, status="done" if outcome["ok"] else "failed", http_status=outcome["status"], arguments=args)
+    # An image or link the API asks to show (actions.shown) goes to the conversation too, never the model's words.
+    extra = {"shown": outcome["show"]} if outcome.get("show") else {}
+    _event(conversation, "action", action=action.name, status="done" if outcome["ok"] else "failed", http_status=outcome["status"], arguments=args, **extra)
     _audit(ctx, conversation, action.name, args, outcome)
 
 
