@@ -11,6 +11,7 @@ Public embed API (no Kaelia session; CORS open, authorised per request):
   GET  /api/embed/v1/agents/{public_key}         widget configuration (allowed origins only)
   POST /api/embed/v1/conversations               start: public key + Origin (+ identity token), or server key + identity
   GET  /api/embed/v1/conversations?identity=     one signed-in person's threads (server key)
+  DELETE /api/embed/v1/conversations?identity=   erase one signed-in person's threads (server key)
   GET  /api/embed/v1/conversations/{cid}         new events since ?after= (server key: &identity= checks the owner)
   POST /api/embed/v1/conversations/{cid}/messages
   POST /api/embed/v1/conversations/{cid}/confirm visitor confirms or declines a card
@@ -654,6 +655,29 @@ def server_conversations(request: Request, identity: str, channel: str | None = 
             if len(rows) >= max(1, min(limit, 100)):
                 break
     return {"conversations": rows}
+
+
+@public.delete("/conversations")
+def server_forget(request: Request, identity: str):
+    """The site's server erases one signed-in person's conversations with this agent (account deletion, GDPR)."""
+    server = _server_route(request)
+    if not server:
+        raise HTTPException(401, "Use the server key.")
+    if not 0 < len(identity) <= 200:
+        raise HTTPException(422, "Give the person's identity sub.")
+    workspace, agent_id = server
+    erased = 0
+    with _in_workspace(workspace):
+        store = _store()
+        key = store.key("site-conversations-by", f"{agent_id}:{identity}")
+        for conversation_id in store.call("ZRANGE", key, 0, -1) or []:
+            conversation = runtime.load(store, conversation_id)
+            if conversation and conversation["agent_id"] == agent_id and str(conversation["identity"].get("sub")) == identity:
+                store.call("DEL", store.key(runtime.CONVERSATION, conversation_id))
+                store.call("ZREM", store.key("site-conversations", agent_id), conversation_id)
+                erased += 1
+        store.call("DEL", key)
+    return {"erased": erased}
 
 
 @public.get("/conversations/{conversation_id}")

@@ -547,3 +547,10 @@ def test_the_sites_server_lists_a_persons_threads_and_long_ones_are_compacted(cl
     shown = [m.content for m in answer_call["messages"][1:]]
     assert answer_call["messages"][1].role == "user" and not any("Returns" in text for text in shown)
     assert client.get("/api/embed/v1/conversations", headers=server, params={"identity": "42"}).json()["conversations"][0]["compacted"] is True
+
+    # erasing one person: only their conversations, only with the server key
+    assert client.delete("/api/embed/v1/conversations", params={"identity": "42"}).status_code == 401
+    assert client.delete("/api/embed/v1/conversations", headers=server, params={"identity": "42"}).json() == {"erased": 2}
+    assert client.get("/api/embed/v1/conversations", headers=server, params={"identity": "42"}).json()["conversations"] == []
+    assert client.get(f"/api/embed/v1/conversations/{mine['conversation_id']}", headers=server).status_code == 404
+    assert client.get(f"/api/embed/v1/conversations/{other['conversation_id']}", headers=server).status_code == 200
